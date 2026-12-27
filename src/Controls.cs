@@ -132,7 +132,7 @@ public partial class Shell {
     PttNote()),
    Section("桌面体验",SelectRow("界面动效","页面转场、波形与悬停动画",Switch(lib.Motion,v=>lib.Motion=v)),
     SelectRow("关闭后留在托盘","右键托盘图标可完全退出",Switch(lib.Tray,v=>lib.Tray=v)),
-    SelectRow("本地数据","Ripple 1.3   ·   导入副本保存在 Sounds 文件夹",Pill("打开目录",()=>{Directory.CreateDirectory(Library.Root);Process.Start(new ProcessStartInfo("explorer.exe",Library.Root){UseShellExecute=true});}))));
+    SelectRow("本地数据","Ripple 1.3   ·   作者 HeartLessWhiteWolf\n导入副本保存在 Sounds 文件夹",Pill("打开目录",()=>{Directory.CreateDirectory(Library.Root);Process.Start(new ProcessStartInfo("explorer.exe",Library.Root){UseShellExecute=true});}))));
  }
  [DllImport("user32",SetLastError=true)]static extern bool RegisterHotKey(IntPtr h,int id,uint mods,uint key);
  [DllImport("user32")]static extern bool UnregisterHotKey(IntPtr h,int id);
