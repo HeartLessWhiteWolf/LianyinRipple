@@ -3,7 +3,9 @@ param([switch]$Microphone)
 $ErrorActionPreference='Stop'
 Push-Location (Split-Path -Parent $PSScriptRoot)
 try {
- $exe=(Resolve-Path .\dist\Ripple\Ripple.exe).Path
+ dotnet build .\tests\Ripple.Tests.csproj -c Release
+ if($LASTEXITCODE -ne 0){throw 'Test build failed.'}
+ $exe=(Resolve-Path .\tests\bin\Release\net10.0-windows\Ripple.Tests.exe).Path
  if(Get-Process -Name Ripple -ErrorAction SilentlyContinue){throw "Exit Ripple before running tests."}
  $jobs=@('--verify tests','--test-tap tests\isolation.log')
  if($Microphone){

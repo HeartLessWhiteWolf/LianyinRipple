@@ -1,4 +1,4 @@
-# 涟音 Ripple 1.3.0
+# 涟音 Ripple 1.4.0
 
 Windows 11 x64 本地音效库、应用混音与麦克风发送。作者：HeartLessWhiteWolf。
 

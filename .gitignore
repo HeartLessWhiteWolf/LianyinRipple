@@ -11,3 +11,6 @@ tests/ui-*/
 tests/roundtrip.json
 *.user
 .vs/
+
+tests/bin/
+tests/obj/

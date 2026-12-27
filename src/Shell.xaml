@@ -122,7 +122,7 @@
     <Grid.ColumnDefinitions><ColumnDefinition Width="195"/><ColumnDefinition Width="147"/><ColumnDefinition/><ColumnDefinition Width="60"/><ColumnDefinition Width="145"/><ColumnDefinition Width="115"/></Grid.ColumnDefinitions>
    </Grid>
   </Border>
-  <Border Grid.RowSpan="2" Grid.ColumnSpan="2" Name="Toast" Background="#242947" VerticalAlignment="Bottom" HorizontalAlignment="Center" CornerRadius="12" Margin="0,0,0,103" Padding="22,12" Visibility="Collapsed" IsHitTestVisible="False"><TextBlock Name="Notice" Foreground="White" FontSize="14" MaxWidth="710" TextWrapping="Wrap"/></Border>
+  <Border Grid.RowSpan="2" Grid.ColumnSpan="2" Name="Toast" Panel.ZIndex="10" Background="#242947" VerticalAlignment="Bottom" HorizontalAlignment="Center" CornerRadius="12" Margin="0,0,0,103" Padding="22,12" Visibility="Collapsed" IsHitTestVisible="False"><TextBlock Name="Notice" Foreground="White" FontSize="14" MaxWidth="710" TextWrapping="Wrap"/></Border>
   <Grid Grid.RowSpan="2" Grid.ColumnSpan="2" Name="Overlay" Background="#66202848" Visibility="Collapsed" WindowChrome.IsHitTestVisibleInChrome="True"/>
  </Grid>
 </Window>

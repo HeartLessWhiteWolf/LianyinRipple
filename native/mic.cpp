@@ -156,6 +156,7 @@ STDAPI DllGetClassObject(REFCLSID c,REFIID i,void** p){
 STDAPI DllCanUnloadNow(){return objects?S_FALSE:S_OK;}
 BOOL WINAPI DllMain(HMODULE m,DWORD reason,LPVOID){if(reason==DLL_PROCESS_ATTACH)module=m;return TRUE;}
 #ifdef TEST_READER
+#include "guard.h"
 #include <cassert>
 int main(){
  Factory parent;IUnknown* inner=nullptr;IAudioProcessingObject* apo=nullptr;
@@ -170,7 +171,22 @@ int main(){
  io[0]=.45f;r.mix(&b,io,io,480,2,48000,false,800);assert(io[0]==.45f);
  b.epoch=2;b.stamp=810;r.mix(&b,nullptr,io,441,1,44100,true,810);assert(io[440]==.25f);
  b.head=-1;r.mix(&b,nullptr,io,441,1,44100,true,810);assert(io[0]==0);
+ // Verify the sender against the real APO reader, with the mixer stalled.
+ static SendBuffer sb{};sb.head=1920;sb.epoch=1;
+ {
+  SendGuard guard(&sb);assert(guard.start());
+  guard.write(nullptr,true);
+  Reader probe;
+  for(int n=0;n<35;n++){
+   Sleep(10);
+   float input=.125f,output=.125f;
+   Bus snapshot{};
+   snapshot.stamp=sb.stamp;snapshot.block=sb.block;snapshot.epoch=sb.epoch;snapshot.head=sb.head;
+   probe.mix(&snapshot,&input,&output,1,1,48000,false,GetTickCount64());
+   assert(output==0.f);
+  }
+  guard.write(nullptr,false);assert(sb.block==0);
+ }
  return 0;
 }
 #endif
-

@@ -12,13 +12,13 @@
 <p align="center">
   <img src="https://img.shields.io/badge/Windows-11%20x64-5858E9?style=flat-square&logo=windows11&logoColor=white" alt="Windows 11 x64">
   <img src="https://img.shields.io/badge/.NET-10-512BD4?style=flat-square&logo=dotnet&logoColor=white" alt=".NET 10">
-  <a href="https://github.com/HeartLessWhiteWolf/LianyinRipple/releases/tag/v1.3.0"><img src="https://img.shields.io/badge/version-1.3.0-15936C?style=flat-square" alt="当前版本 1.3.0"></a>
+  <a href="https://github.com/HeartLessWhiteWolf/LianyinRipple/releases/tag/v1.4.0"><img src="https://img.shields.io/badge/version-1.4.0-15936C?style=flat-square" alt="当前版本 1.4.0"></a>
   <img src="https://img.shields.io/badge/license-MIT-008E9F?style=flat-square" alt="MIT License">
 </p>
 
 <p align="center">
-  <a href="https://github.com/HeartLessWhiteWolf/LianyinRipple/releases/download/v1.3.0/Ripple-1.3.0-setup-x64.exe"><strong>下载安装版</strong></a>
-  · <a href="https://github.com/HeartLessWhiteWolf/LianyinRipple/releases/download/v1.3.0/Ripple-1.3-portable-win-x64.zip">下载绿色便携版</a>
+  <a href="https://github.com/HeartLessWhiteWolf/LianyinRipple/releases/download/v1.4.0/Ripple-1.4.0-setup-x64.exe"><strong>下载安装版</strong></a>
+  · <a href="https://github.com/HeartLessWhiteWolf/LianyinRipple/releases/download/v1.4.0/Ripple-1.4-portable-win-x64.zip">下载绿色便携版</a>
   · <a href="#下载与安装">安装说明</a>
   · <a href="https://github.com/HeartLessWhiteWolf/LianyinRipple/issues">反馈问题</a>
 </p>
@@ -89,10 +89,10 @@
 
 | 版本 | 适合谁 | 需要 .NET 10 桌面运行时 | 大小 |
 | --- | --- | --- | --- |
-| **[完整安装版](https://github.com/HeartLessWhiteWolf/LianyinRipple/releases/download/v1.3.0/Ripple-1.3.0-setup-x64.exe)** | 想一步装好，不关心目标电脑有没有 .NET；带开始菜单、可选桌面快捷方式与卸载项 | 不需要（自带运行时） | 约 50 MB |
-| **[轻量安装版](https://github.com/HeartLessWhiteWolf/LianyinRipple/releases/download/v1.3.0/Ripple-1.3.0-setup-lite-x64.exe)** | 已装 .NET 10 桌面运行时，想要一个很小的安装包 | 需要；缺失时会提示并打开官方下载页 | 约 2.5 MB |
-| **[绿色便携版 · 自包含](https://github.com/HeartLessWhiteWolf/LianyinRipple/releases/download/v1.3.0/Ripple-1.3-portable-win-x64.zip)** | 解压即用；放 U 盘或任意文件夹，不写安装目录 | 不需要（自带运行时） | 约 66 MB 压缩包 |
-| **[轻量便携版](https://github.com/HeartLessWhiteWolf/LianyinRipple/releases/download/v1.3.0/Ripple-1.3-win-x64.zip)** | 已经安装 .NET 10 桌面运行时，想要一个极小的单文件程序 | 需要 | 约 0.8 MB |
+| **[完整安装版](https://github.com/HeartLessWhiteWolf/LianyinRipple/releases/download/v1.4.0/Ripple-1.4.0-setup-x64.exe)** | 想一步装好，不关心目标电脑有没有 .NET；带开始菜单、可选桌面快捷方式与卸载项 | 不需要（自带运行时） | 约 50 MB |
+| **[轻量安装版](https://github.com/HeartLessWhiteWolf/LianyinRipple/releases/download/v1.4.0/Ripple-1.4.0-setup-lite-x64.exe)** | 已装 .NET 10 桌面运行时，想要一个很小的安装包 | 需要；缺失时会提示并打开官方下载页 | 约 2.5 MB |
+| **[绿色便携版 · 自包含](https://github.com/HeartLessWhiteWolf/LianyinRipple/releases/download/v1.4.0/Ripple-1.4-portable-win-x64.zip)** | 解压即用；放 U 盘或任意文件夹，不写安装目录 | 不需要（自带运行时） | 约 69 MiB 压缩包 |
+| **[轻量便携版](https://github.com/HeartLessWhiteWolf/LianyinRipple/releases/download/v1.4.0/Ripple-1.4-win-x64.zip)** | 已经安装 .NET 10 桌面运行时，想要一个极小的单文件程序 | 需要 | 约 0.8 MB |
 
 **完整安装版** 推荐第一次使用的同学：下载后双击运行，按向导安装到 `Program Files\Ripple`（需要一次 UAC），然后从桌面或开始菜单打开。**轻量安装版** 只打包主程序，体积约 2.5 MB；检测不到 .NET 10 桌面运行时（x64）时会提示并可打开官方下载页面。
 
@@ -118,16 +118,16 @@ Ripple\
 <details>
 <summary>校验与下载链接</summary>
 
-发行包均可从 [Releases](https://github.com/HeartLessWhiteWolf/LianyinRipple/releases/tag/v1.3.0) 下载，旁边附有 `.sha256` 校验文件：
+发行包均可从 [Releases](https://github.com/HeartLessWhiteWolf/LianyinRipple/releases/tag/v1.4.0) 下载，旁边附有 `.sha256` 校验文件：
 
 ```powershell
-Get-FileHash .\Ripple-1.3-portable-win-x64.zip -Algorithm SHA256
+Get-FileHash .\Ripple-1.4-portable-win-x64.zip -Algorithm SHA256
 ```
 
-- [安装版校验和](https://github.com/HeartLessWhiteWolf/LianyinRipple/releases/download/v1.3.0/Ripple-1.3.0-setup-x64.exe.sha256)
-- [轻量安装版校验和](https://github.com/HeartLessWhiteWolf/LianyinRipple/releases/download/v1.3.0/Ripple-1.3.0-setup-lite-x64.exe.sha256)
-- [绿色便携版校验和](https://github.com/HeartLessWhiteWolf/LianyinRipple/releases/download/v1.3.0/Ripple-1.3-portable-win-x64.zip.sha256)
-- [轻量便携版校验和](https://github.com/HeartLessWhiteWolf/LianyinRipple/releases/download/v1.3.0/Ripple-1.3-win-x64.zip.sha256)
+- [安装版校验和](https://github.com/HeartLessWhiteWolf/LianyinRipple/releases/download/v1.4.0/Ripple-1.4.0-setup-x64.exe.sha256)
+- [轻量安装版校验和](https://github.com/HeartLessWhiteWolf/LianyinRipple/releases/download/v1.4.0/Ripple-1.4.0-setup-lite-x64.exe.sha256)
+- [绿色便携版校验和](https://github.com/HeartLessWhiteWolf/LianyinRipple/releases/download/v1.4.0/Ripple-1.4-portable-win-x64.zip.sha256)
+- [轻量便携版校验和](https://github.com/HeartLessWhiteWolf/LianyinRipple/releases/download/v1.4.0/Ripple-1.4-win-x64.zip.sha256)
 
 </details>
 
@@ -163,7 +163,7 @@ Windows 捕获的是所选进程及其子进程。浏览器里的多个标签页
 - 底栏的耳机 / 麦克风 / 双路选择只影响音效，独立于应用共享；拖动进度条可跳转。
 - 「自动按住游戏发言键」默认关闭。开启后会模拟按住你选的发言键（例如游戏里的 `T`），全部发送结束后松开；仅耳机播放不会触发。请选游戏专用键，并在切换窗口前先停止发送。
 
-> **关于裸键热键**：Ripple 使用 Windows 全局热键（`RegisterHotKey`）。把数字、字母或空格这类按键单独设为热键时，它们会被系统交给 Ripple，**前台程序将收不到这个键**，聊天框里也打不出来。建议使用 `Ctrl / Alt / Shift + 键`，或 F1–F24 这类不负责文字输入的键。当前 1.3.0 暂不支持「放行原键」的旁听模式。
+> **关于裸键热键**：Ripple 使用 Windows 全局热键（`RegisterHotKey`）。把数字、字母或空格这类按键单独设为热键时，它们会被系统交给 Ripple，**前台程序将收不到这个键**，聊天框里也打不出来。建议使用 `Ctrl / Alt / Shift + 键`，或 F1–F24 这类不负责文字输入的键。当前 1.4.0 暂不支持「放行原键」的旁听模式。
 
 ### 录音与剪辑
 
@@ -252,6 +252,14 @@ WAV、MP3，以及 Windows 解码器能打开的 AAC、M4A、FLAC、WMA、MP4、
 
 </details>
 
+## 1.4 使用提示
+
+- 切换监听设备时，应用共享会继续。原设备不可用时，耳机监听会尝试切换到系统默认输出，可能从扬声器播放。
+- 导入过程中按 Esc 可取消本次导入，并停止当前播放与共享。FFmpeg 对单个文件的转码超时为两分钟。
+- 配置写入采用后台排队与原子替换，上一份保存在 library.json.bak。无法解析的配置会保留为 library.json.bad-*。备份不包含音频本体。
+- 开启屏蔽人声后，独立线程在混音短暂停顿时补静音。整个应用退出、被挂起或发送通道断开后，扩展仍会恢复麦克风原声。需要持续静音时，请使用设备静音键。
+- 正向剪辑按块处理。倒放使用临时磁盘空间，完成后自动释放。
+
 ## 技术栈与构建
 
 - **应用**：C# / WPF（.NET 10，x64），NAudio 2.2.1 负责音频编解码、采集、重采样与设备枚举，TagLibSharp 2.3.0 负责读取内嵌封面。
@@ -262,7 +270,8 @@ WAV、MP3，以及 Windows 解码器能打开的 AAC、M4A、FLAC、WMA、MP4、
 
 ```powershell
 .\build.ps1          # 原生 reader 测试 + Release 发布到 dist\Ripple
-.\tests\run.ps1      # 关闭 Ripple 后运行界面与发送总线回归
+.\tests\run.ps1      # 关闭 Ripple 后运行独立回归测试
+.\packaging\Release.ps1   # 构建两种便携包、两种安装版和 SHA-256 校验文件
 ```
 
 `tests\run.ps1 -Microphone` 会在已安装的 RippleMic 扩展上发送低音量合成测试音，需要先关闭所有通话软件。安装包脚本在 `installer\Ripple.iss`，用 Inno Setup 6 编译；完整说明见 [设计说明](docs/设计.md)、[技术依据](docs/技术依据.md) 与 [验收记录](docs/验收记录.md)。
@@ -280,6 +289,7 @@ installer/    Inno Setup 安装包脚本与中文语言文件
 
 详见 [docs/CHANGELOG.md](docs/CHANGELOG.md)。
 
+- **1.4.0** — 发送保护与监听故障隔离、后台预读、分块剪辑、配置备份恢复、可取消导入和有容量上限的缓存。测试工具已移出正式程序。
 - **1.3.0** — 总控台设为默认首页；音效库支持内嵌封面、自定义封面 / 图标 / 颜色、封面主色波形与悬停播放层；耳机监听改为真立体声，发送端独立均衡与软限幅；剪辑保留双声道。
 - **1.2** — 导入与合并保存独立副本；垃圾箱、还原与批量删除；星标 / 最近播放 / 分组筛选；移除文字转语音。
 - **1.1** — 实时暂停图标、自动按住游戏发言键、实时电平、底部运输条与总控台。

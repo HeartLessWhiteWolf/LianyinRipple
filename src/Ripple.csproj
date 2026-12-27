@@ -4,7 +4,7 @@
   <TargetFramework>net10.0-windows</TargetFramework>
   <UseWPF>true</UseWPF>
   <UseWindowsForms>true</UseWindowsForms>
-  <Version>1.3.0</Version><FileVersion>1.3.0.0</FileVersion><AssemblyVersion>1.3.0.0</AssemblyVersion>
+  <Version>1.4.0</Version><FileVersion>1.4.0.0</FileVersion><AssemblyVersion>1.4.0.0</AssemblyVersion>
   <Product>涟音 Ripple</Product><AssemblyTitle>涟音 Ripple</AssemblyTitle><Description>涟音 · 进程混音与音效库 · 作者 HeartLessWhiteWolf</Description>
   <Authors>HeartLessWhiteWolf</Authors><Company>HeartLessWhiteWolf</Company>
   <Copyright>Copyright © 2026 HeartLessWhiteWolf</Copyright>

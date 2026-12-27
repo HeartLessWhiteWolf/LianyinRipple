@@ -71,3 +71,12 @@ API HANDLE ClockStart(){
  LARGE_INTEGER due;due.QuadPart=-100000;
  if(h&&!SetWaitableTimer(h,&due,10,nullptr,nullptr,FALSE)){CloseHandle(h);return nullptr;}return h;
 }
+
+#include "guard.h"
+API SendGuard* OpenSender(SendBuffer* bus){
+ auto g=new(std::nothrow) SendGuard(bus);
+ if(!g || !g->start()){delete g;return nullptr;}
+ return g;
+}
+API void WriteSender(SendGuard* g,const float* data,int block){g->write(data,block!=0);}
+API void CloseSender(SendGuard* g){delete g;}

@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <DefineConstants>$(DefineConstants);RIPPLE_TESTS</DefineConstants>
+    <StartupObject>Ripple.TestRunner</StartupObject>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <PlatformTarget>x64</PlatformTarget>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../src/*.cs" Link="%(Filename)%(Extension)"/>
+    <Page Include="../src/Shell.xaml" Link="Shell.xaml"/>
+    <Content Include="../native/bin/RippleCapture.dll" Link="RippleCapture.dll" CopyToOutputDirectory="PreserveNewest"/>
+    <PackageReference Include="NAudio" Version="2.2.1"/>
+    <PackageReference Include="TagLibSharp" Version="2.3.0"/>
+  </ItemGroup>
+</Project>
