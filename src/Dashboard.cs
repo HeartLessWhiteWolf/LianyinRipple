@@ -18,7 +18,7 @@ public partial class Shell {
  }
  Border BannerControls(){
   var label=Txt($"{lib.App:P0}",14,"White",true);
-  var slider=new Slider{Maximum=1.5,Value=lib.App,ToolTip="只调整队友听到的应用声音",Foreground=Brushes.White,Background=B("#50FFFFFF")};
+  var slider=new Slider{Tag="ApplicationSend",Maximum=1.5,Value=lib.App,ToolTip="只调整队友听到的应用声音",Foreground=Brushes.White,Background=B("#50FFFFFF")};
   var muteIcon=Icon(lib.App>0?"\uE767":"\uE74F",16,"White");
   var mute=Btn(muteIcon,()=>{if(slider.Value>0){restoreApp=slider.Value;slider.Value=0;}else slider.Value=restoreApp;},"#23FFFFFF","静音 / 恢复应用声音").Size(30,30);mute.Padding=new(0);
   slider.ValueChanged+=(_,_)=>{lib.App=(float)slider.Value;label.Text=$"{lib.App:P0}";muteIcon.Text=lib.App>0?"\uE767":"\uE74F";Save();};
@@ -40,7 +40,7 @@ public partial class Shell {
   var app=Col(Row(Icon("\uECAA",16,Accent).M(0,0,8),Txt("共享应用",13,Sub,true)),appTitle.M(0,9,0,4),Txt(live?"正在共享   ·   PID "+audio.Selected:"只发送选中进程及子进程的声音",12,Sub),appBtn.M(0,15));
   dashboardTitle=Txt("",19,Ink,true);dashboardState=Txt("",12,Sub);
   var clip=Col(Row(Icon("\uE8F1",16,Accent).M(0,0,8),Txt("当前音效",13,Sub,true)),dashboardTitle.M(0,9,0,4),dashboardState,
-    Row(Pill("打开音效库",()=>{filter="全部音效";query="";Go(0);},true,"\uE8F1"),Pill("录音与剪辑",()=>Go(2)).M(8)).M(0,15));
+    Row(Pill("打开音效库",OpenLibrary,true,"\uE8F1"),Pill("录音与剪辑",()=>Go(2)).M(8)).M(0,15));
   var top=GridOf([-1,14,-1]);top.Add(Box(app,"White",16,18,true));top.Add(Box(clip,"White",16,18,true),2);
   Grid Channel(string glyph,string name,string color,Func<float> read,double vol,Action<float> update){
    var row=GridOf([40,98,-1,24,235]);row.Add(Icon(glyph,18,color).Align());row.Add(Txt(name,14,Ink,true),1);row.Add(Meter(read,color,false,true),2);
@@ -60,11 +60,11 @@ public partial class Shell {
  UIElement EmptyLibraryContent(){
   bool emptyLib=lib.Clips.Count==0;
   var symbol=Box(Icon(emptyLib?"\uE8B7":"\uE721",26,Accent),Soft,18).Size(58,58).Align(HorizontalAlignment.Center);
-  string txt=emptyLib?"添加你的第一段声音":query!=""?"没有找到匹配的音效":filter=="最近播放"?"还没有播放记录":"这里还没有音效";
+  string txt=emptyLib?"添加你的第一段声音":query!=""?"没有找到匹配的音效":filter=="最近播放"?"还没有播放记录":filter=="星标音效"?"还没有星标音效":"这里还没有音效";
   var title=Txt(txt,18,Ink,true).Align(HorizontalAlignment.Center).M(0,13,0,6);
-  var sub=Txt(emptyLib?"拖入文件或文件夹，也可以直接录制声音":"试试其他关键词或查看全部音效",13,Sub).Align(HorizontalAlignment.Center);
+  var sub=Txt(emptyLib?"拖入文件或文件夹，也可以直接录制声音":filter=="星标音效"&&query==""?"点击音效卡片上的星形图标即可收藏":"试试其他关键词或查看全部音效",13,Sub).Align(HorizontalAlignment.Center);
   var actions=emptyLib?Row(Pill("选择文件夹",PickFolder,false,"\uE8B7"),Pill("开始录制",()=>Go(2),true,"\uE720").M(10)):
-    Row(Pill("查看全部",()=>{filter="全部音效";query="";Go(0);}));
+    Row(Pill("查看全部",OpenLibrary));
   return Col(symbol,title,sub,actions.M(0,18)).Align(HorizontalAlignment.Center);
  }
  void PickFolder(){var pick=new Microsoft.Win32.OpenFolderDialog();if(pick.ShowDialog(this)==true)Import([pick.FolderName]);}

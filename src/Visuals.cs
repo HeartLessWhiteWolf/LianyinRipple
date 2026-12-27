@@ -13,7 +13,7 @@ namespace Ripple;
 static class UI {
  public const string Ink="#202547",Sub="#7C84A1",Accent="#5758EB",Soft="#EFEEFF",Line="#E7E9F3";
  static readonly Dictionary<string,Brush> colors=new();
- public static Brush B(string s){s=Theme.Resolve(s);if(!colors.TryGetValue(s,out var b)){b=(Brush)new BrushConverter().ConvertFromString(s)!;b.Freeze();colors[s]=b;}return b;}
+ public static Brush B(string s){s=Theme.Resolve(s);if(!colors.TryGetValue(s,out var b)){try{b=(Brush)new BrushConverter().ConvertFromString(s)!;}catch(Exception e){throw new FormatException("颜色值无效: "+s,e);}b.Freeze();colors[s]=b;}return b;}
  public static TextBlock Txt(string text,double size=14,string color=Ink,bool bold=false)=>new(){Text=text,Foreground=B(color=="White"?"Paper":color),FontWeight=bold?FontWeights.SemiBold:FontWeights.Normal,FontSize=size,VerticalAlignment=VerticalAlignment.Center,TextTrimming=TextTrimming.CharacterEllipsis};
  public static TextBlock Icon(string code,double size=17,string color=Sub)=>new(){Text=code,FontFamily=new FontFamily("Segoe Fluent Icons"),FontSize=size,Foreground=B(color=="White"?"Paper":color),VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Center};
  public static StackPanel Row(params UIElement[] children){var p=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center};foreach(var c in children)p.Children.Add(c);return p;}
@@ -52,8 +52,6 @@ static class UI {
  }
  public static readonly string[] Colors=["#6057ED","#008E9F","#E27C32","#CE5196","#447BDC","#15936C","#9B5AC7","#DB5965"];
  public static readonly string[] Tints=["#EEEBFF","#DEFAF7","#FFF0DE","#FFEAF5","#E4EEFF","#DDF8EE","#F4E8FF","#FFE7EC"];
- public static readonly string[] Glyphs=["\uE91F","\uE709","\uE722","\uE8E1","\uE7FC","\uE753","\uE720","\uE892"];
- public static int Index(Clip c)=>(int)((uint)c.Name.Aggregate(0,(a,x)=>a*31+x)%8);
 }
 sealed class Ribbon:FrameworkElement{
  public readonly ScaleTransform Lift=new(1,1,.70,.62);

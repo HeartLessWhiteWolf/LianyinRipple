@@ -14,8 +14,15 @@ using System.Text.Json;
 
 namespace Ripple;
 public sealed class Clip {
+ public override string ToString()=>Name;
  public string File {get;set;}="";
+ public string? ImportedFrom {get;set;}
+ public AudioIdentity? SourceIdentity {get;set;}
+ public AudioIdentity? Owned {get;set;}
  public string Name {get;set;}="";
+ public string? Cover {get;set;}
+ public string? Symbol {get;set;}
+ public string? Tint {get;set;}
  public string Group {get;set;}="我的音效";
  public string Hotkey {get;set;}="";
  public long LastPlayed {get;set;}
@@ -29,6 +36,11 @@ public sealed class Clip {
 }
 public sealed class Library {
  public List<Clip> Clips {get;set;}=new();
+ public List<TrashEntry> Trash {get;set;}=new();
+ public void Export(string dest){
+  if(Path.GetFullPath(dest).Equals(Config,StringComparison.OrdinalIgnoreCase))throw new IOException("请选择配置文件以外的位置");
+  File.WriteAllText(dest,JsonSerializer.Serialize(new{LibraryVersion,Clips=Clips.Select(c=>new{c.File,c.Name,c.Group,c.Hotkey,c.LastPlayed,c.Star,c.Duration,c.Gain,c.Cover,c.Symbol,c.Tint})},new JsonSerializerOptions{WriteIndented=true}));
+ }
  public float Monitor {get;set;}=.65f;
  public float Send {get;set;}=.7f;
  public float App {get;set;}=.55f;
@@ -140,15 +152,15 @@ public sealed class Tap:IDisposable{
 public sealed class Decoder:IDisposable{
  readonly AudioFileReader r;ISampleProvider src;
  public double Seconds=>r.TotalTime.TotalSeconds;
- public Decoder(string path){r=new(path);src=Build();}
+ public int Channels=>r.WaveFormat.Channels;
+ public Decoder(string path){r=new(path);try{src=Build();}catch{r.Dispose();throw;}}
  ISampleProvider Build(){
   ISampleProvider x=r;
-  if(x.WaveFormat.Channels==2)x=x.ToMono();
-  if(x.WaveFormat.Channels!=1)throw new NotSupportedException("请使用单声道或立体声音频");
+  if(Channels is not (1 or 2))throw new NotSupportedException("请使用单声道或立体声音频");
   return x.WaveFormat.SampleRate==48000?x:new WdlResamplingSampleProvider(x,48000);
  }
  public void Seek(double seconds){r.CurrentTime=TimeSpan.FromSeconds(Math.Clamp(seconds,0,Seconds));src=Build();}
- public int Read(float[] data)=>src.Read(data,0,data.Length);
+ public int Read(float[] data,int count)=>src.Read(data,0,count);
  public void Dispose()=>r.Dispose();
 }
 public sealed class Engine:IDisposable{
@@ -168,6 +180,7 @@ public sealed class Engine:IDisposable{
  }
  public string? TestBus;
  public Action<float[]>? Probe;
+ internal Action<byte[]>? MonitorProbe;
  public Action? TransportChanged;
  public volatile bool ForegroundUpdates;
  public byte PttKey;
@@ -190,10 +203,10 @@ public sealed class Engine:IDisposable{
   }
  }
  void Pump(){
-  var app=new float[480];var clip=new float[480];var send=new float[480];var local=new byte[480*4];
+  var app=new float[480];var clip=new float[960];var send=new float[480];var local=new byte[960*4];
   int rev=-1,pid=0,tail=0,deviceCheck=0;Clip? item=null;Tap? tap=null;
   Decoder? reader=null;WasapiOut? monitor=null;BufferedWaveProvider? fifo=null;BusWriter? bus=null;MMDevice? device=null;
-  int updates=0;byte pressed=0;float rms=.0225f;
+  int updates=0;byte pressed=0;float rms=.0225f,autoGain=1;
   var timer=Win.ClockStart();var time=Stopwatch.StartNew();long due=0;
   try{
    while(!quit){
@@ -211,7 +224,7 @@ public sealed class Engine:IDisposable{
      seek=playing?SeekMs:-1;if(playing)SeekMs=-1;
      cursor=Position;
     }
-    if(changed){reader?.Dispose();reader=null;rms=.0225f;fifo?.ClearBuffer();}
+    if(changed){reader?.Dispose();reader=null;rms=.0225f;autoGain=1;fifo?.ClearBuffer();}
     if(pid!=Selected){
      tap?.Dispose();tap=null;pid=Selected;
      if(pid!=0)try{tap=new Tap(pid);}catch(Exception ex){Error="无法采集该进程 · "+ex.Message;Selected=pid=0;}
@@ -223,18 +236,18 @@ public sealed class Engine:IDisposable{
      try{if(tap.Exited)throw new Exception("进程已退出，共享已停止");tap.Read(app);}
      catch(Exception ex){Error=ex.Message;Selected=0;Array.Clear(app);}
     }else Array.Clear(app);
-    int read=0;
+    int read=0,channels=1;
     if(playing){
      try{
       reader??=new Decoder(item!.File);
       if(seek>=0){cursor=seek/1000d;reader.Seek(cursor);fifo?.ClearBuffer();}
-      read=reader.Read(clip);
-      if(read==0&&Lib.Repeat){reader.Seek(0);cursor=0;read=reader.Read(clip);}
+      channels=reader.Channels;read=reader.Read(clip,480*channels)/channels;
+      if(read==0&&Lib.Repeat){reader.Seek(0);cursor=0;read=reader.Read(clip,480*channels)/channels;}
       if(read>0){cursor+=read/48000d;tail=10;}
      }catch(Exception ex){Error=ex.Message;}
      lock(gate){
       if(rev!=revision||Paused||SeekMs>=0)continue;
-      if(read==0){Current=null;Position=0;revision++;}
+      if(read==0){Current=null;Position=0;rev=++revision;}
       else Position=cursor;
      }
      if(read==0){item=null;playing=false;reader?.Dispose();reader=null;}
@@ -254,23 +267,36 @@ public sealed class Engine:IDisposable{
     if(listen&&monitor==null){
      using var e=new MMDeviceEnumerator();device=Lib.Output==""?e.GetDefaultAudioEndpoint(DataFlow.Render,Role.Multimedia):e.GetDevice(Lib.Output);
      monitor=new WasapiOut(device,AudioClientShareMode.Shared,true,40);
-     fifo=new BufferedWaveProvider(WaveFormat.CreateIeeeFloatWaveFormat(48000,1)){BufferDuration=TimeSpan.FromMilliseconds(160),DiscardOnBufferOverflow=true};
+     fifo=new BufferedWaveProvider(WaveFormat.CreateIeeeFloatWaveFormat(48000,2)){BufferDuration=TimeSpan.FromMilliseconds(160),DiscardOnBufferOverflow=true};
      monitor.Init(fifo);
     }
-    float peak=0,ap=0,cp=0,mp=0,sp=0;float sum=0;
-    for(int j=0;j<read;j++)sum+=clip[j]*clip[j];
-    if(read>0&&sum>.0001f){float power=sum/read;rms+=(power>rms?.18f:.012f)*(power-rms);}
-    float gain=(float)(item?.Gain??1)*(Lib.Normalize?Math.Clamp(.15f/MathF.Sqrt(rms),.15f,3f):1);
+    float peak=0,ap=0,cp=0,mp=0,sp=0;
+    // Keep the stereo monitor independent of the mono microphone processor.
+    float gain=(float)(item?.Gain??1),localGain=gain*Lib.Monitor;
+    float target=1;
+    if(toMic&&Lib.Normalize){
+     float sum=0;
+     for(int j=0;j<read;j++){
+      float x=channels==1?clip[j]:(clip[j*2]+clip[j*2+1])*.5f;sum+=x*x;
+     }
+     if(sum>.0001f){float power=sum/read;rms+=(power>rms?.18f:.012f)*(power-rms);}
+     target=Math.Clamp(.15f/MathF.Sqrt(rms),.15f,3f);
+    }
+    float delta=(target-autoGain)/480f;
     var output=MemoryMarshal.Cast<byte,float>(local.AsSpan());
     for(int j=0;j<480;j++){
-     var x=j<read?clip[j]*gain:0;
+     float l=j<read?clip[j*channels]:0,r=channels==2&&j<read?clip[2*j+1]:l;
+     float left=listen?Math.Clamp(l*localGain,-1,1):0,right=listen?Math.Clamp(r*localGain,-1,1):0;
+     output[j*2]=left;output[j*2+1]=right;
+     mp=Math.Max(mp,Math.Max(Math.Abs(left),Math.Abs(right)));
      float a=app[j]*Lib.App;
-     var v=Math.Clamp(a+(toMic?x*Lib.Send:0),-1,1);send[j]=v;
-     ap=Math.Max(ap,Math.Abs(a));output[j]=listen?Math.Clamp(x*Lib.Monitor,-1,1):0;
-     if(toMic)cp=Math.Max(cp,Math.Abs(x*Lib.Send));
-     mp=Math.Max(mp,Math.Abs(output[j]));sp=Math.Max(sp,Math.Abs(v));
-     peak=Math.Max(mp,sp);
+     float fx=toMic?(l+r)*.5f*gain*Lib.Send*(autoGain+delta*(j+1)):0;
+     float v=a+fx;
+     // Soft knee only near overload when the app and clip overlap.
+     if(Math.Abs(v)>.94f)v=MathF.CopySign(.94f+.06f*MathF.Tanh((Math.Abs(v)-.94f)/.06f),v);
+     send[j]=v;ap=Math.Max(ap,Math.Abs(a));cp=Math.Max(cp,Math.Abs(fx));sp=Math.Max(sp,Math.Abs(v));
     }
+    autoGain=target;peak=Math.Max(mp,sp);
     Peak=Math.Max(peak,Peak*.91f);AppPeak=pid==0?0:Math.Max(ap,AppPeak*.91f);
     ClipPeak=toMic?Math.Max(cp,ClipPeak*.91f):0;
     MonitorPeak=listen?Math.Max(mp,MonitorPeak*.91f):0;
@@ -280,8 +306,11 @@ public sealed class Engine:IDisposable{
      updates=0;TransportChanged?.Invoke();
     }
     if(listen&&fifo!=null){
+     MonitorProbe?.Invoke(local);
      fifo.AddSamples(local,0,local.Length);
-     if(monitor!.PlaybackState!=PlaybackState.Playing)monitor.Play();
+     if(monitor!.PlaybackState!=PlaybackState.Playing&&fifo.BufferedBytes>=local.Length*4)monitor.Play();
+    }else if(monitor!=null&&tail>0&&fifo!.BufferedBytes>0&&monitor.PlaybackState!=PlaybackState.Playing){
+     monitor.Play();
     }else if(monitor!=null&&tail<=0){monitor.Dispose();monitor=null;device?.Dispose();device=null;fifo=null;}
    }
   }finally{

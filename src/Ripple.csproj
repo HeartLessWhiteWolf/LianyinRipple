@@ -4,15 +4,17 @@
   <TargetFramework>net10.0-windows</TargetFramework>
   <UseWPF>true</UseWPF>
   <UseWindowsForms>true</UseWindowsForms>
-  <Version>1.1.0</Version><Product>Ripple 涟音</Product><Description>涟音 · 进程混音与音效库</Description><AssemblyName>Ripple</AssemblyName>
+  <Version>1.3.0</Version><Product>Ripple 涟音</Product><Description>涟音 · 进程混音与音效库</Description><AssemblyName>Ripple</AssemblyName>
   <RootNamespace>Ripple</RootNamespace>
   <PlatformTarget>x64</PlatformTarget>
   <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   <Nullable>enable</Nullable>
   <ApplicationIcon Condition="Exists('../assets/Ripple.ico')">../assets/Ripple.ico</ApplicationIcon>
  </PropertyGroup>
- <ItemGroup><Content Include="../docs/NAudio-LICENSE.txt" Link="NAudio-LICENSE.txt" CopyToOutputDirectory="PreserveNewest"/><Content Include="MicSetup.ps1" CopyToOutputDirectory="PreserveNewest"/>
+ <ItemGroup><Content Include="../docs/NAudio-LICENSE.txt" Link="NAudio-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" /><Content Include="MicSetup.ps1" CopyToOutputDirectory="PreserveNewest" />
   <PackageReference Include="NAudio" Version="2.2.1" />
   <Content Include="../native/bin/*.dll;../assets/Ripple.ico" CopyToOutputDirectory="PreserveNewest" Link="%(Filename)%(Extension)" />
+  <Content Include="../docs/TagLibSharp-LICENSE.txt" Link="TagLibSharp-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+  <PackageReference Include="TagLibSharp" Version="2.3.0" />
  </ItemGroup>
 </Project>

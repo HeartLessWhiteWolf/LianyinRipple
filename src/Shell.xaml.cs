@@ -8,12 +8,13 @@ public partial class Shell:Window {
  readonly DispatcherTimer saveTimer=new(){Interval=TimeSpan.FromMilliseconds(300)};
  readonly bool testing;
  bool leaving,busyTick,compact,dialog;
+ string? groupFilter;
  int page; string filter="全部音效",query="",targetName="",micName="未绑定麦克风";
  Clip? last,editing,observed;int observedPid,shownGeneration=-1;bool shownPause;
  readonly Dictionary<Clip,TextBlock> icons=new();
  readonly Dictionary<Clip,Button> shortcuts=new();
  Border? empty;
- readonly List<Button> navs=new();
+ List<Clip>? recentQueue;
  TextBlock trackName=null!,trackSub=null!,timeLabel=null!,modeLabel=null!,playIcon=null!;
  Slider timeline=null!;
  Button loopBtn=null!;
@@ -38,7 +39,8 @@ public partial class Shell:Window {
   SystemButtons.Add(IBtn("\uE922","最大化 / 还原",()=>WindowState=WindowState==WindowState.Maximized?WindowState.Normal:WindowState.Maximized,Sub,13));
   SystemButtons.Add(IBtn("\uE8BB","关闭",Close,Sub,13));
   StateChanged+=(_,_)=>{Root.Margin=WindowState==WindowState.Maximized?new(7):new(0);};
-  BuildPlayer();Go(0);
+   BuildPlayer();Go(4);
+   if(!test)Loaded+=(_,_)=>_=BackfillCovers();
   Microsoft.Win32.SystemEvents.UserPreferenceChanged+=SystemThemeChanged;
   Closed+=(_,_)=>Microsoft.Win32.SystemEvents.UserPreferenceChanged-=SystemThemeChanged;
   if(!test){
@@ -65,6 +67,7 @@ public partial class Shell:Window {
    if(e.Key==Key.Space){Toggle();e.Handled=true;}
   };
   Closing+=(_,e)=>{
+   if(importing){e.Cancel=true;Info("正在复制音效，请在导入完成后退出");return;}
    if(recording!=null)EndRecord(true);
    EndCapture();
    if(!testing&&lib.Tray&&!leaving){e.Cancel=true;Hide();tray?.ShowBalloonTip(1600,"涟音正在后台运行","双击托盘图标恢复，右键可完全退出。",Forms.ToolTipIcon.Info);return;}
@@ -94,68 +97,65 @@ public partial class Shell:Window {
  void SaveNow(){if(!testing)try{lib.Save();}catch(Exception e){Info(e.Message);}}
  void Info(string s){Notice.Text=s;Toast.Visibility=Visibility.Visible;toastTimer.Stop();toastTimer.Start();Appear(Toast,lib.Motion,8);}
  void Navigate(){
-  Nav.Children.Clear();NavBottom.Children.Clear();navs.Clear();
-  void Entry(StackPanel group,string label,string code,int p,string? category=null){
-   bool on=p==page&&(category==null||filter==category);var color=on?Accent:"#606987";
-   var btn=Btn(Row(Icon(code,17,color).M(0,0,13),Txt(label,14,color,on)),()=>{filter=category??"全部音效";query="";Go(p);},on?Soft:"Transparent",label);
-   btn.Height=44;btn.Padding=new(16,0,8,0);btn.HorizontalContentAlignment=HorizontalAlignment.Left;group.Add(btn.M(0,0,0,4));navs.Add(btn);
+  Nav.Children.Clear();NavBottom.Children.Clear();
+  void Entry(StackPanel group,string label,string code,int p){
+   bool on=p==page;var color=on?Accent:"#606987";
+   var content=Row(Icon(code,17,color).M(0,0,13),Txt(label,14,color,on));
+   bool sharing=p==1&&audio.Selected!=0;
+   if(sharing)content.Add(Box(new Grid(),"#0BB693",4).Size(7,7).M(10));
+   var btn=Btn(content,()=>Go(p),on?Soft:"Transparent",sharing?"正在共享 · "+targetName:label);
+   btn.Height=44;btn.Padding=new(16,0,8,0);btn.HorizontalContentAlignment=HorizontalAlignment.Left;group.Add(btn.M(0,0,0,4));
   }
   Nav.Add(Txt("工作台",12,Sub).M(15,0,0,10));
   Entry(Nav,"总控台","\uE80F",4);
-  Entry(Nav,"音效库","\uE8F1",0,"全部音效");Entry(Nav,"应用混音","\uE9D9",1);Entry(Nav,"录音与剪辑","\uE7C8",2);
-  Nav.Add(Box(new Grid(),Line,0).Size(133,1).M(0,16,0,22));
-  Nav.Add(Txt("我的收藏",12,Sub).M(15,0,0,10));
-  Entry(Nav,"星标音效","\uE734",0,"星标音效");Entry(Nav,"最近播放","\uE823",0,"最近播放");
+  Entry(Nav,"音效库","\uE8F1",0);Entry(Nav,"应用混音","\uE9D9",1);Entry(Nav,"录音与剪辑","\uE7C8",2);
+  Entry(NavBottom,"垃圾箱","\uE74D",5);
   Entry(NavBottom,"偏好设置","\uE713",3);
   var s=Col(Txt("发送设备",11,Sub),Txt(micName.Replace(" Podcast Microphone",""),12,Ink,true).M(0,4));s.Width=100;
   var status=Btn(Row(Icon("\uE720",17,micName=="未绑定麦克风"?Sub:"#0BA78F").M(0,0,8),s),()=>Go(3),"#F5F7FB",micName);
   NavBottom.Add(status.M(0,9));
  }
  void Go(int p){
-  EndCapture();page=p;Navigate();ribbon?.Motion(false);Surface.Children.Clear();ribbon=null;board=null;search=null;meters.Clear();counter=null;tiles.Clear();waves.Clear();icons.Clear();shortcuts.Clear();empty=null;activeCard=null;dashboardTitle=null;dashboardState=null;dashboardOutput=null;
-  UIElement v=p switch{0=>Home(),1=>Mixer(),2=>Studio(),4=>Dashboard(),_=>Settings()};
+  EndCapture();recentQueue=null;if(p!=5)trashSelection.Clear();page=p;Navigate();ribbon?.Motion(false);Surface.Children.Clear();ribbon=null;board=null;search=null;meters.Clear();counter=null;tiles.Clear();waves.Clear();icons.Clear();shortcuts.Clear();coverOverlays.Clear();empty=null;activeCard=null;dashboardTitle=null;dashboardState=null;dashboardOutput=null;
+  UIElement v=p switch{0=>Home(),1=>Mixer(),2=>Studio(),4=>Dashboard(),5=>TrashView(),_=>Settings()};
   Surface.Add(v);Appear((FrameworkElement)v,lib.Motion);UpdatePlayer();UpdateLevels();
  }
  Grid Header(string name,params UIElement[] right){
   var h=new Grid();h.Add(Txt(name,26,Ink,true).Align());h.Add(Row(right).Align(HorizontalAlignment.Right));return h;
  }
+ void OpenLibrary(){filter="全部音效";groupFilter=null;query="";pageIndex=0;Go(0);}
  Grid Home(){
-  var g=GridOf(null,[56,171,64,-1]);search=new TextBox{Text=query,Width=225,Height=38,Padding=new(34,0,10,0),ToolTip="搜索名称、分组或快捷键  Ctrl + F"};
+  var g=GridOf(null,[56,64,-1]);search=new TextBox{Text=query,Width=225,Height=38,Padding=new(34,0,10,0),ToolTip="搜索名称、分组或快捷键  Ctrl + F"};
   var find=new Grid();find.Add(search);find.Add(Icon("\uE721",14).Align().M(12));
   var hint=Txt("搜索音效                      Ctrl F",12,Sub).Align().M(35);hint.IsHitTestVisible=false;find.Add(hint);hint.Visibility=query==""?Visibility.Visible:Visibility.Hidden;
-  search.TextChanged+=(_,_)=>{query=search.Text;pageIndex=0;hint.Visibility=query==""?Visibility.Visible:Visibility.Hidden;Fill();};
+  search.TextChanged+=(_,_)=>{query=search.Text;recentQueue=null;pageIndex=0;hint.Visibility=query==""?Visibility.Visible:Visibility.Hidden;Fill();};
   search.KeyDown+=(_,e)=>{if(e.Key==Key.Enter&&Filtered().FirstOrDefault() is Clip c){Play(c);e.Handled=true;}};
-  g.Add(Header(filter=="全部音效"?"音效库":filter,find.M(0,0,12),Pill("导入音效",PickFiles,true,"\uE710")));
-  var hero=GridOf([-1,0]);ribbon=hero.Add(new Ribbon());Grid.SetColumnSpan(ribbon,2);
-  bool live=audio.Selected!=0;
-  var tag=Row(Box(new Grid(),live?"#7AF5D7":"#BDBEFF",5).Size(7,7).M(0,0,8),Txt(live?"正在共享":"应用混音",12,"#F0EFFF",true));
-  var heading=Txt(live?targetName:"和队友分享应用声音",23,"White",true).M(0,6,0,12);heading.MaxWidth=430;heading.HorizontalAlignment=HorizontalAlignment.Left;
-  var choice=Btn(Row(Icon(live?"\uE71A":"\uE8B5",15,Accent).M(0,0,8),Txt(live?"停止共享":"选择应用",13,Accent,true)),()=>{if(live)StopShare();else ChooseApp();},"White");
-  choice.Background=Brushes.White;((TextBlock)((StackPanel)choice.Content).Children[0]).Foreground=B(Theme.Current.Button);((TextBlock)((StackPanel)choice.Content).Children[1]).Foreground=B(Theme.Current.Button);
-  choice.Padding=new(14,7,14,7);choice.Height=35;
-  var more=Btn(Row(Txt("混音设置",13,"White"),Icon("\uE76C",11,"White").M(6)),()=>Go(1));
-  hero.Add(Col(tag,heading,Row(choice,more.M(7))).Align().M(26));
-  if(live)hero.Add(BannerControls().Align(HorizontalAlignment.Right).M(10,0,22),1);
-  g.Add(hero.M(0,12),0,1);
-  var bar=new Grid();countLabel=Txt("",13,Sub).M(10);
-  var groups=lib.Clips.Select(c=>c.Group).Distinct().Prepend("全部音效").ToArray();
-  var category=Btn(Row(Txt(filter,16,Ink,true),Icon("\uE70D",12).M(9),countLabel),()=>GroupMenu(groups));category.Padding=new(0,6,8,6);bar.Add(category.Align());
+  g.Add(Header("音效库",find.M(0,0,12),Pill("导入音效",PickFiles,true,"\uE710")));
+  var bar=GridOf([-1,0]);countLabel=Txt("",12,Sub).M(6);
+  Button Tab(string name,string code){
+   bool selected=filter==name;var color=selected?Accent:Sub;
+   var tab=Btn(Row(Icon(code,14,color).M(0,0,7),Txt(name,13,color,true)),()=>{filter=name;pageIndex=0;Go(0);},selected?Soft:"Transparent");
+   tab.Padding=new(11,6,11,6);tab.Height=32;return tab;
+  }
+  var tabs=Box(Row(Tab("全部音效","\uE8F1"),Tab("星标音效","\uE734"),Tab("最近播放","\uE823")),"White",12,3,true);
+  var group=Txt(groupFilter??"全部分组",13,groupFilter==null?Sub:Accent,true);group.MaxWidth=84;
+  var category=Btn(Row(group,Icon("\uE70D",11).M(7)),GroupMenu,"Transparent",groupFilter??"全部分组");category.Padding=new(8,6,8,6);
+  bar.Add(Row(tabs,category.M(8),countLabel).Align());
   pageLabel=Txt("",12,Sub);
   paging=Row(IBtn("\uE76B","上一页",()=>{pageIndex--;Go(0);}),pageLabel,IBtn("\uE76C","下一页",()=>{pageIndex++;Go(0);}));
-  bar.Add(Row(paging,IBtn("\uECAA","网格视图",()=>{compact=lib.ListMode=false;Save();Go(0);},!compact?Accent:Sub),IBtn("\uE8FD","列表视图",()=>{compact=lib.ListMode=true;Save();Go(0);},compact?Accent:Sub),IBtn("\uE712","更多操作",LibraryMenu)).Align(HorizontalAlignment.Right));
-  g.Add(bar,0,2);
+  bar.Add(Row(paging,IBtn("\uECAA","网格视图",()=>{compact=lib.ListMode=false;Save();Go(0);},!compact?Accent:Sub),IBtn("\uE8FD","列表视图",()=>{compact=lib.ListMode=true;Save();Go(0);},compact?Accent:Sub),IBtn("\uE712","更多操作",LibraryMenu)).Align(HorizontalAlignment.Right),1);
+  g.Add(bar,0,1);
   board=compact?new StackPanel():new UniformGrid{Columns=4,VerticalAlignment=VerticalAlignment.Top};
-  var sc=Scroll(board);g.Add(sc.M(-6,0,-6),0,3);
-  empty=g.Add(Box(new Grid(),"White",16,0,true),0,3);
-  g.SizeChanged+=(_,_)=>{g.RowDefinitions[1].Height=new GridLength(Math.Clamp(g.ActualHeight-447,130,171));};
+  var sc=Scroll(board);g.Add(sc.M(-6,0,-6),0,2);
+  empty=g.Add(Box(new Grid(),"White",16,0,true),0,2);
   Fill();return g;
  }
  IEnumerable<Clip> Filtered(){
-  var all=lib.Clips.Where(c=>(c.Name+" "+c.Group+" "+c.Hotkey).Contains(query.Trim(),StringComparison.OrdinalIgnoreCase));
-  return filter switch{"全部音效"=>all,"星标音效"=>all.Where(c=>c.Star),"最近播放"=>all.Where(c=>c.LastPlayed>0).OrderByDescending(c=>c.LastPlayed).Take(40),_=>all.Where(c=>c.Group==filter)};
+  var all=lib.Clips.Where(c=>(groupFilter==null||c.Group==groupFilter)&&(c.Name+" "+c.Group+" "+c.Hotkey).Contains(query.Trim(),StringComparison.OrdinalIgnoreCase));
+  return filter switch{"星标音效"=>all.Where(c=>c.Star),"最近播放"=>all.Where(c=>c.LastPlayed>0).OrderByDescending(c=>c.LastPlayed),_=>all};
  }
  void Fill(){
-  if(board==null)return;EndCapture();board.Children.Clear();tiles.Clear();waves.Clear();icons.Clear();shortcuts.Clear();activeCard=null;
+  if(board==null)return;EndCapture();board.Children.Clear();tiles.Clear();waves.Clear();icons.Clear();shortcuts.Clear();coverOverlays.Clear();activeCard=null;
   var clips=Filtered().ToList();countLabel!.Text=clips.Count.ToString();
   if(empty!=null){empty.Visibility=clips.Count==0?Visibility.Visible:Visibility.Collapsed;
    if(clips.Count==0)empty.Child=EmptyLibraryContent();}
@@ -163,10 +163,22 @@ public partial class Shell:Window {
   int pages=Math.Max(1,(clips.Count+ChunkSize-1)/ChunkSize);
   pageIndex=Math.Clamp(pageIndex,0,pages-1);pageLabel!.Text=$"{pageIndex+1} / {pages}";
   paging!.Visibility=pages>1?Visibility.Visible:Visibility.Collapsed;
+  Border Media(Clip c){
+   if(HasCover(c)){
+    var glyph=icons[c]=Icon("\uE768",13,"White");
+    var overlay=new Grid{Background=B("#26000000")};
+    overlay.Children.Add(Box(glyph,"#80111827",13).Size(26,26).Align());
+    var host=new Grid();
+    host.Children.Add(new Border{Width=40,Height=40,CornerRadius=new(10),Background=new ImageBrush(CoverImage(c.Cover)!){Stretch=Stretch.UniformToFill}});
+    host.Children.Add(overlay);coverOverlays[c]=overlay;
+    return Box(host,"Transparent",10).Size(40,40).Align();
+   }
+   return Box(icons[c]=Icon(SymbolOf(c).Glyph,18,ClipColor(c)),ClipBackdrop(c),11).Size(40,40).Align();
+  }
   foreach(var c in clips.Skip(pageIndex*ChunkSize).Take(ChunkSize)){
-   int idx=Index(c);string color=UI.Colors[idx];
-   var cell=compact?GridOf([44,-1,136,110,64,36,36]):GridOf(null,[36,33,32]);
-   var play=Box(icons[c]=Icon(Glyphs[idx],17,color),Tints[idx],11).Size(35,35).Align();
+   string color=ClipColor(c);
+   var cell=compact?GridOf([44,-1,136,110,64,36,36]):GridOf(null,[42,33,32]);
+   var play=Media(c);
    var star=IBtn(c.Star?"\uE735":"\uE734",c.Star?"取消星标":"添加星标",()=>{c.Star=!c.Star;Save();Fill();},c.Star?"#F5A727":"#A0A8BD",15);
    var more=IBtn("\uE712","音效选项",()=>ClipMenu(c),Sub,17);
    var title=Txt(c.Name,15,Ink,true);title.ToolTip=c.File;
@@ -176,7 +188,7 @@ public partial class Shell:Window {
    var key=shortcuts[c]=KeyChip(c);
    if(compact){cell.Add(play);cell.Add(title,1);cell.Add(wave.M(8,0,16),2);cell.Add(key.Align(),3);cell.Add(len,4);cell.Add(star,5);cell.Add(more,6);}
    else{
-    var top=GridOf([38,-1,65]);top.Add(play);top.Add(key.Align(HorizontalAlignment.Right).M(0,0,4),1);top.Add(Row(star,more).M(0,0,-7),2);cell.Add(top);
+    var top=GridOf([42,-1,65]);top.Add(play);top.Add(key.Align(HorizontalAlignment.Right).M(0,0,4),1);top.Add(Row(star,more).M(0,0,-7),2);cell.Add(top);
     var line=GridOf([-1,0]);line.Add(title);if(c.Hotkey!=""){var badge=Txt(c.Hotkey,11,Sub);badge.MaxWidth=86;line.Add(badge.M(5),1);}cell.Add(line,0,1);
     var bot=GridOf([-1,0]);bot.Add(wave.M(0,0,12));bot.Add(len,1);cell.Add(bot,0,2);
    }
@@ -197,9 +209,12 @@ public partial class Shell:Window {
  }
  void UpdateIcon(Clip c,bool hover){
   if(!icons.TryGetValue(c,out var glyph))return;
-  var current=audio.Current==c;
-  glyph.Text=current&&!audio.Paused?(lib.ClickPause?"\uE769":"\uE72C"):(current||hover?"\uE768":Glyphs[Index(c)]);
-  glyph.ToolTip=current&&!audio.Paused?(lib.ClickPause?"暂停":"从头播放"):(current?"继续播放":"播放");
+  var current=audio.Current==c;var playing=current&&!audio.Paused;
+  glyph.ToolTip=playing?(lib.ClickPause?"暂停":"从头播放"):(current?"继续播放":"播放");
+  if(coverOverlays.TryGetValue(c,out var overlay)){
+   glyph.Text=playing?(lib.ClickPause?"\uE769":"\uE72C"):"\uE768";
+   overlay.Opacity=current||hover?1:0;
+  }else glyph.Text=playing?(lib.ClickPause?"\uE769":"\uE72C"):(current||hover?"\uE768":SymbolOf(c).Glyph);
  }
  void CardClick(Clip c){if(lib.ClickPause&&audio.Current==c)Toggle();else Play(c);}
  void Mark(){
@@ -207,8 +222,13 @@ public partial class Shell:Window {
   if(audio.Current is Clip c&&tiles.TryGetValue(c,out activeCard)){activeCard.BorderBrush=B(Accent);activeCard.Background=B("#F8F8FF");}
   foreach(var pair in tiles)UpdateIcon(pair.Key,pair.Value.IsMouseOver);
  }
- void GroupMenu(string[] groups)=>Menu(groups.Select<string,(string,Action)>(g=>(g,()=>{filter=g;Go(0);})).ToArray());
- void ClipMenu(Clip c)=>Menu((audio.Current==c?(audio.Paused?"继续播放":"暂停"):"播放",()=>{if(audio.Current==c)Toggle();else Play(c);}),("设置热键",()=>BeginCapture(c)),("编辑音效",()=>Properties(c)),("剪辑与导出",()=>{editing=c;Go(2);}),("从库中移除",()=>{if(audio.Current==c)audio.StopClip();lib.Clips.Remove(c);if(editing==c)editing=null;if(last==c)last=lib.Clips.FirstOrDefault();Save();RegisterKeys();Fill();UpdatePlayer();Info("已从音效库移除，原文件保留");}));
+ void GroupMenu(){
+  void Select(string? group){groupFilter=group;pageIndex=0;Go(0);}
+  var options=new List<(string,Action)>{("全部分组",()=>Select(null))};
+  foreach(var group in lib.Clips.Select(c=>c.Group).Distinct().Order())options.Add((group,()=>Select(group)));
+  Menu(options.ToArray());
+ }
+ void ClipMenu(Clip c)=>Menu((audio.Current==c?(audio.Paused?"继续播放":"暂停"):"播放",()=>{if(audio.Current==c)Toggle();else Play(c);}),("设置热键",()=>BeginCapture(c)),("编辑音效",()=>Properties(c)),("剪辑与导出",()=>{editing=c;Go(2);}),("移到垃圾箱",()=>MoveToTrash(c)));
  void BuildPlayer(){
   trackName=Txt("",14,Ink,true);trackSub=Txt("",12,Sub).M(0,3);
   var left=GridOf([56,-1]);left.Add(Box(Icon("\uE9D9",22,Accent),Soft,14).Size(44,44).Align());left.Add(Col(trackName,trackSub).Align(HorizontalAlignment.Stretch),1);Player.Add(left);
@@ -253,10 +273,19 @@ public partial class Shell:Window {
   if(c!=null&&waves.TryGetValue(c,out var wave)){wave.Progress=pos/Math.Max(.01,total);wave.InvalidateVisual();}
  }
  void Play(Clip c){
+  recentQueue=null;
+  if(!lib.Clips.Contains(c))return;
   if(!File.Exists(c.File)){Info("文件已移动或丢失");return;}
   last=c;c.LastPlayed=DateTime.UtcNow.Ticks;Save();audio.Play(c);RefreshMeter();UpdatePlayer();
+  if(board!=null&&filter=="最近播放"){pageIndex=0;Fill();}
  }
- void Step(int d){var a=Filtered().ToList();if(a.Count==0)return;Play(a[(a.IndexOf(last!)+d+a.Count)%a.Count]);}
+ void Step(int d){
+  // Playing moves an entry to the top of Recents. Keep a stable order for consecutive skips.
+  var queue=recentQueue??Filtered().ToList();if(queue.Count==0)return;
+  int i=queue.IndexOf(last!);
+  Play(queue[i<0?(d>0?0:queue.Count-1):(i+d+queue.Count)%queue.Count]);
+  if(filter=="最近播放")recentQueue=queue;
+ }
  void Toggle(){if(audio.Current!=null){audio.Pause();RefreshMeter();UpdatePlayer();}else if(last!=null)Play(last);else PickFiles();}
  void StopShare(){audio.Share(0);observedPid=0;Go(page);Info("已停止应用共享");}
  void StopAll(){audio.Stop();UpdatePlayer();Mark();if(observedPid!=0){observedPid=0;Go(page);}Info("已停止所有播放和共享");}
@@ -270,18 +299,19 @@ public partial class Shell:Window {
   var title=GridOf([-1,0,0]);title.Add(Txt("Ripple   /   快捷栏",14,Ink,true).M(9));title.Add(Pill("全部停止",StopAll),1);title.Add(IBtn("\uE8BB","收起",()=>mini?.Close()),2);
   title.MouseLeftButtonDown+=(_,_)=>mini?.DragMove();
   var pads=new UniformGrid{Columns=3};
-  foreach(var c in clips){int i=Index(c);var text=Txt(c.Name,13,ColorsAt(i),true);text.MaxWidth=88;
-   pads.Add(Btn(Col(Icon(Glyphs[i],18,ColorsAt(i)).M(0,0,0,5),text.Align(HorizontalAlignment.Center)),()=>Play(c),Tints[i],c.Name+" "+c.Hotkey).M(3,3,3,3));}
+  foreach(var c in clips){string color=ClipColor(c);var text=Txt(c.Name,13,color,true);text.MaxWidth=88;
+   UIElement art=HasCover(c)?new Border{Width=30,Height=30,CornerRadius=new(8),Background=new ImageBrush(CoverImage(c.Cover)!){Stretch=Stretch.UniformToFill},Margin=new(0,0,0,5),HorizontalAlignment=HorizontalAlignment.Center}
+    :Icon(SymbolOf(c).Glyph,18,color).M(0,0,0,5);
+   pads.Add(Btn(Col(art,text.Align(HorizontalAlignment.Center)),()=>Play(c),ClipBackdrop(c),c.Name+" "+c.Hotkey).M(3,3,3,3));}
   mini.Content=Col(title.M(0,0,0,6),pads).M(10,10,10,10);
   mini.Closed+=(_,_)=>mini=null;mini.Show();
-  static string ColorsAt(int n)=>UI.Colors[n];
  }
  void Tick(){
   if(audio.Error is string error){audio.Error=null;Info(error);}
   bool active=audio.Active||audio.Current!=null||audio.Selected>0||recording!=null;
   double ms=active&&IsVisible&&WindowState!=WindowState.Minimized?250:450;
   if(pulse.Interval.TotalMilliseconds!=ms)pulse.Interval=TimeSpan.FromMilliseconds(ms);
-  if(observedPid!=audio.Selected){observedPid=audio.Selected;if(page is 0 or 1 or 4)Go(page);}
+  if(observedPid!=audio.Selected){observedPid=audio.Selected;if(page is 1 or 4)Go(page);else Navigate();}
   if(audio.ForegroundUpdates||!active){SyncPlayer(audio.Snapshot());UpdateLevels();}
   ribbon?.Motion(audio.Active&&lib.Motion&&IsVisible&&WindowState!=WindowState.Minimized);
   if(!active||audio.Paused&&!audio.Active&&audio.Selected==0&&recording==null){pulse.Stop();return;}

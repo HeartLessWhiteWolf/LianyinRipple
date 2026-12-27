@@ -47,16 +47,16 @@ public partial class Shell{
  }
  static string MenuGlyph(string text)=>text switch{
   "播放" or "继续播放"=>"\uE768","暂停"=>"\uE769","编辑音效"=>"\uE70F","设置热键"=>"\uE765",
-  "剪辑与导出"=>"\uE8C6","从库中移除"=>"\uE74D","导入文件夹"=>"\uE8B7","导出音效列表"=>"\uE898",
-  "合并音效列表"=>"\uE710","文字转语音"=>"\uE8D2","仅耳机"=>"\uE7F6","仅麦克风"=>"\uE720",
+  "剪辑与导出"=>"\uE8C6","移到垃圾箱"=>"\uE74D","导入文件夹"=>"\uE8B7","导出音效列表"=>"\uE898",
+  "合并音效列表"=>"\uE710","仅耳机"=>"\uE7F6","仅麦克风"=>"\uE720",
   "耳机 + 麦克风"=>"\uE995",_=>"\uE8F1"
  };
  ContextMenu BuildMenu(params (string,Action)[] entries){
   var menu=new ContextMenu{Background=B("White"),Foreground=B(Ink),BorderBrush=B(Line),FontSize=14,FontFamily=FontFamily,
    PlacementTarget=Root,Placement=PlacementMode.MousePoint,Template=(ControlTemplate)Resources["MenuFrame"],HasDropShadow=false};
   foreach(var (txt,action) in entries){
-   bool danger=txt=="从库中移除";
-   if(danger||txt=="文字转语音")menu.Items.Add(new Separator{Height=1,Background=B(Line),Margin=new(9,4,9,4)});
+   bool danger=txt=="移到垃圾箱";
+   if(danger)menu.Items.Add(new Separator{Height=1,Background=B(Line),Margin=new(9,4,9,4)});
    var label=Txt(txt,14,danger?"#D9435F":Ink,true);label.MaxWidth=248;
    var entry=new MenuItem{Cursor=Cursors.Hand,Header=Row(Icon(MenuGlyph(txt),16,danger?"#D9435F":Sub).M(0,0,14),label),
     Background=B(danger?"#FFF0F3":"Transparent"),Tag=B(danger?"DangerHover":Soft),Template=(ControlTemplate)Resources["MenuEntry"]};

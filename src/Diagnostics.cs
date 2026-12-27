@@ -30,6 +30,8 @@ static class Diagnostics {
    using var target=Tone(960);using var other=Tone(1730);
    var lib=new Library{App=1,Block=true,Mode="仅麦克风",Send=1,Normalize=false};
    using var engine=new Engine(lib);
+   string? tempBus=null;
+   if(!mic){tempBus=Path.Combine(Path.GetDirectoryName(logfile)!,"tap-"+Guid.NewGuid().ToString("N")+".bin");using(var stream=File.Create(tempBus))stream.SetLength(262208);engine.TestBus=tempBus;}
    engine.Probe=data=>{lock(sent)sent.AddRange(data.AsSpan());};
    string fx=Path.Combine(Path.GetDirectoryName(logfile)!,"tone.wav");
    if(multi){
@@ -65,6 +67,7 @@ static class Diagnostics {
     ok &= engine.Selected==0&&engine.Current!=null;
     engine.Stop();Thread.Sleep(250);File.Delete(fx);
    }
+   if(tempBus!=null)try{File.Delete(tempBus);}catch{}
    Log(ok?"PASS":"FAIL");return ok?0:1;
   }catch(Exception e){Log(e.ToString());return 1;}
  }

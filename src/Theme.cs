@@ -16,9 +16,18 @@ static class Theme {
  }
  static Dictionary<string,string> map=new();
  public static Color C(string hex)=>(Color)ColorConverter.ConvertFromString(hex);
- static string Blend(string a,string b,double t){
+ public static string Blend(string a,string b,double t){
   var x=C(a);var y=C(b);byte L(byte m,byte n)=>(byte)Math.Round(m*(1-t)+n*t);
   return Color.FromRgb(L(x.R,y.R),L(x.G,y.G),L(x.B,y.B)).ToString();
+ }
+ public static string TintBackground(string color)=>Blend(Dark?"#242531":"#FFFFFF",Resolve(color),Dark?.24:.11);
+ public static string CoverColor(double[] hsl){
+  double h=hsl[0],s=Math.Clamp(hsl[1]*1.12+.08,.42,.86),l=hsl[2];
+  l=Dark?Math.Clamp(l+.16,.60,.74):Math.Clamp(l,.40,.54);
+  double c=(1-Math.Abs(2*l-1))*s,x=c*(1-Math.Abs((h/60)%2-1)),m=l-c/2;
+  var (r,g,b)=h<60?(c,x,0d):h<120?(x,c,0d):h<180?(0d,c,x):h<240?(0d,x,c):h<300?(x,0d,c):(c,0d,x);
+  byte B(double v)=>(byte)Math.Clamp(Math.Round((v+m)*255),0,255);
+  return $"#{B(r):X2}{B(g):X2}{B(b):X2}";
  }
  public static string Resolve(string token)=>map.GetValueOrDefault(token,token);
  public static void Set(Library l){

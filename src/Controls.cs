@@ -36,15 +36,27 @@ public partial class Shell {
  UIElement Page(string name,params UIElement[] all){
   var p=GridOf(null,[65,-1]);p.Add(Header(name));p.Add(Scroll(Col(all)),0,1);return p;
  }
- UIElement Mixer(){
+ Grid ShareBanner(){
+  var hero=GridOf([-1,0]);ribbon=hero.Add(new Ribbon());Grid.SetColumnSpan(ribbon,2);
   bool live=audio.Selected!=0;
-  var actions=Row(Pill(live?"更换应用":"选择应用",ChooseApp,true,"\uE8B5"));
-  if(live)actions.Add(Pill("停止共享",StopShare).M(10));
-  var meter=Meter(()=>audio.AppPeak);
-  return Page("应用混音",
-   Section("进程声源",SelectRow(live?targetName:"尚未共享应用",live?"进程及其子进程  ·  PID "+audio.Selected:"只采集所选进程树，保留应用原本的本地声音",actions),meter.M(0,4,0,6)),
+  var tag=Row(Box(new Grid(),live?"#7AF5D7":"#BDBEFF",5).Size(7,7).M(0,0,8),Txt(live?"正在共享   ·   PID "+audio.Selected:"仅采集所选应用及其子进程",12,"#F0EFFF",true));
+  var heading=Txt(live?targetName:"和队友分享应用声音",23,"White",true).M(0,6,0,12);heading.MaxWidth=430;heading.HorizontalAlignment=HorizontalAlignment.Left;
+  var choice=Btn(Row(Icon("\uE8B5",15,Accent).M(0,0,8),Txt(live?"更换应用":"选择应用",13,Accent,true)),ChooseApp,"White");
+  choice.Background=Brushes.White;((TextBlock)((StackPanel)choice.Content).Children[0]).Foreground=B(Theme.Current.Button);((TextBlock)((StackPanel)choice.Content).Children[1]).Foreground=B(Theme.Current.Button);
+  choice.Padding=new(14,7,14,7);choice.Height=35;
+  var actions=Row(choice);
+  if(live){
+   var stop=Btn(Row(Icon("\uE71A",14,"White").M(0,0,8),Txt("停止共享",13,"White",true)),StopShare,"#33FFFFFF");
+   stop.Padding=new(14,7,14,7);stop.Height=35;actions.Add(stop.M(10));
+  }
+  hero.Height=160;
+  hero.Add(Col(tag,heading,actions).Align(HorizontalAlignment.Stretch).M(26));
+  hero.Add(BannerControls().Align(HorizontalAlignment.Right).M(10,0,22),1);
+  return hero.M(0,0,0,12);
+ }
+ UIElement Mixer(){
+  return Page("应用混音",ShareBanner(),
    Section("混音台",
-    SelectRow("应用发送","独立于音效的播放模式",Volume(lib.App,v=>{lib.App=(float)v;Save();})),
     SelectRow("音效发送","队友听到的音效音量",Volume(lib.Send,v=>{lib.Send=(float)v;Save();})),
     SelectRow("耳机监听","你自己听到的音效音量",Volume(lib.Monitor,v=>{lib.Monitor=(float)v;Save();}))),
    Section("麦克风",SelectRow(micName,"在游戏或语音应用中选择同一输入设备",Pill("设备设置",()=>Go(3))),
@@ -114,13 +126,13 @@ public partial class Shell {
   return Page("偏好设置",AppearancePanel(),Section("声音设备",SelectRow("发送麦克风","音效和应用声音将混入此设备",mic),
    SelectRow("Ripple Mic",id==""?"安装后可向麦克风发送声音":"已安装 · 保留设备原有端点效果",action),
    SelectRow("监听设备","切换设备会停止当前播放",output)),
-   Section("播放与快捷键",SelectRow("再次点击暂停或继续","关闭后，重复点击同一条音效会从头播放。热键始终从头播放。",Switch(lib.ClickPause,v=>lib.ClickPause=v)),SelectRow("动态音量均衡","根据短时能量自动调整音效响度",Switch(lib.Normalize,v=>lib.Normalize=v)),
+   Section("播放与快捷键",SelectRow("再次点击暂停或继续","关闭后，重复点击同一条音效会从头播放。热键始终从头播放。",Switch(lib.ClickPause,v=>lib.ClickPause=v)),SelectRow("发送音量均衡","仅调节发给队友的音效响度，耳机保留原始动态",Switch(lib.Normalize,v=>lib.Normalize=v)),
     SelectRow("全部停止","全局快捷键，按退格键清除",panic),
     SelectRow("自动按住游戏发言键","例如游戏按 T 说话，就在这里按 T。按退格清除。",ptt),
     PttNote()),
    Section("桌面体验",SelectRow("界面动效","页面转场、波形与悬停动画",Switch(lib.Motion,v=>lib.Motion=v)),
     SelectRow("关闭后留在托盘","右键托盘图标可完全退出",Switch(lib.Tray,v=>lib.Tray=v)),
-    SelectRow("本地数据","涟音 Ripple  ·  1.1  ·  Windows x64",Pill("打开目录",()=>{Directory.CreateDirectory(Library.Root);Process.Start(new ProcessStartInfo("explorer.exe",Library.Root){UseShellExecute=true});}))));
+    SelectRow("本地数据","Ripple 1.3   ·   导入副本保存在 Sounds 文件夹",Pill("打开目录",()=>{Directory.CreateDirectory(Library.Root);Process.Start(new ProcessStartInfo("explorer.exe",Library.Root){UseShellExecute=true});}))));
  }
  [DllImport("user32",SetLastError=true)]static extern bool RegisterHotKey(IntPtr h,int id,uint mods,uint key);
  [DllImport("user32")]static extern bool UnregisterHotKey(IntPtr h,int id);
@@ -154,48 +166,83 @@ public partial class Shell {
  void Properties(Clip c){
   var name=new TextBox{Text=c.Name};var group=new TextBox{Text=c.Group};var hot=HotkeyBox(c.Hotkey);
   double gain=c.Gain;
-  var body=Col(Txt("显示名称",13,Sub),name.M(0,6,0,12),Txt("分组",13,Sub),group.M(0,6,0,12),Txt("全局热键   ·   按退格键清除",13,Sub),hot.M(0,6,0,12),
-   SelectRow("单条音量","",Volume(c.Gain,v=>gain=v,160)),
+  string? chosenSymbol=c.Symbol,chosenTint=c.Tint,pendingSource=null;bool coverDirty=false;
+  var preview=new Border{Width=58,Height=58,CornerRadius=new(14)};
+  var symbolRow=new StackPanel{Orientation=Orientation.Horizontal};
+  var colorRow=new StackPanel{Orientation=Orientation.Horizontal};
+  var coverHint=Txt("",12,Sub);
+  Button? removeBtn=null;
+  var chooseBtn=Btn(Row(Icon("\uE722",14,Accent).M(0,0,7),Txt("选择图片",13,Accent,true)),()=>{
+   var dlg=new OpenFileDialog{Filter="图片|*.png;*.jpg;*.jpeg;*.bmp;*.gif|全部文件|*.*"};
+   if(dlg.ShowDialog(this)!=true)return;
+   if(LoadPicture(dlg.FileName,96)==null){Info("无法读取这张图片，请选择 PNG、JPG、BMP 或 GIF 文件");return;}
+   pendingSource=dlg.FileName;coverDirty=true;Refresh();
+  },Soft,"选择一张本地图片作为封面");
+  chooseBtn.Padding=new(12,6,12,6);chooseBtn.Height=34;
+  removeBtn=Btn(Row(Icon("\uE74D",13,Sub).M(0,0,7),Txt("移除封面",13,Sub,true)),()=>{pendingSource=null;coverDirty=true;Refresh();},"Transparent","移除封面，改用图标");
+  removeBtn.Padding=new(10,6,10,6);removeBtn.Height=34;
+  void Refresh(){
+   symbolRow.Children.Clear();colorRow.Children.Clear();
+   var img=coverDirty?(pendingSource==null?null:LoadPicture(pendingSource,96)):(CoverImage(c.Cover) as BitmapImage);
+   string symbolKey=Symbols.Any(s=>s.Key==chosenSymbol)?chosenSymbol!:"music";
+   if(img!=null){preview.Background=new ImageBrush(img){Stretch=Stretch.UniformToFill};preview.Child=null;}
+   else{
+    string color=chosenTint??Accent;
+    preview.Background=B(Theme.TintBackground(color));preview.Child=Icon(SymbolOfKey(symbolKey).Glyph,25,color);
+   }
+   bool has=img!=null;if(removeBtn!=null){removeBtn.IsEnabled=has;removeBtn.Opacity=has?1:.4;}
+   coverHint.Text=has?"卡片显示封面；悬停或播放时，封面上显示播放 / 暂停按钮":"没有封面时使用所选图标；波形颜色跟随封面主色或自定义色";
+   foreach(var opt in Symbols){
+    bool sel=symbolKey==opt.Key;
+    var b=Btn(Icon(opt.Glyph,18,sel?Accent:Sub),()=>{chosenSymbol=opt.Key;Refresh();},sel?Soft:"#F6F7FD","图标："+opt.Label);
+    b.Width=36;b.Height=36;b.Padding=new(0);b.Margin=new(0,0,6,0);symbolRow.Children.Add(b);
+   }
+   bool auto=chosenTint==null;
+   var follow=Btn(Row(Icon("\uE8D6",13,auto?Accent:Sub).M(0,0,5),Txt("跟随封面",12,auto?Accent:Sub,true)),()=>{chosenTint=null;Refresh();},auto?Soft:"#F6F7FD","颜色：跟随封面主色");
+   follow.Padding=new(10,5,10,5);follow.Height=32;follow.Margin=new(0,0,6,0);colorRow.Children.Add(follow);
+   foreach(var col in UI.Colors){
+    bool sel=chosenTint==col;
+    var dot=Box(sel?Icon("\uE73E",13,"Paper"):new Grid(),col,12).Size(24,24);
+    var ring=Box(dot,"Transparent",16,2);ring.BorderBrush=sel?B(Accent):Brushes.Transparent;ring.BorderThickness=new Thickness(sel?1.5:0);
+    var sw=Btn(ring,()=>{chosenTint=col;Refresh();},"Transparent","颜色："+col);sw.Padding=new(0);sw.Margin=new(0,0,4,0);colorRow.Children.Add(sw);
+   }
+  }
+  UIElement Field(string label,FrameworkElement ctrl)=>Col(Txt(label,13,Sub),ctrl.M(0,6,0,0));
+  var top=GridOf([-2,14,-1]);top.Add(Field("显示名称",name),0);top.Add(Field("分组",group),2);
+  var mid=GridOf([-1,14,-1]);mid.Add(Field("全局热键   ·   按退格键清除",hot),0);
+  mid.Add(Col(Txt("单条音量",13,Sub),Volume(c.Gain,v=>gain=v,160).M(0,4,0,0)),2);
+  var coverRow=Row(Box(preview,"Transparent",14),Col(Row(chooseBtn,removeBtn.M(10)),coverHint.M(0,8,0,0)).M(14,0,0,0));
+  var body=Col(top.M(0,0,0,14),mid.M(0,0,0,10),
+   Txt("封面与外观",13,Sub).M(0,8,0,8),coverRow,
+   Txt("图标",12,Sub).M(0,12,0,6),symbolRow,
+   Txt("颜色",12,Sub).M(0,10,0,6),colorRow,
    Row(Pill("取消",Dismiss),Pill("保存",()=>{
     if(name.Text.Trim()==""||group.Text.Trim()=="")return;
-    c.Name=name.Text.Trim();c.Group=group.Text.Trim();c.Gain=gain;c.Hotkey=hot.Text;Dismiss();RegisterKeys();Save();Fill();UpdatePlayer();
-   },true).M(9)).Align(HorizontalAlignment.Right).M(0,10));
-  ShowPanel("音效属性",body);
+    string? stored=null;
+    if(coverDirty){
+     if(pendingSource!=null){stored=StoreCover(pendingSource);if(stored==null){Info("无法读取这张图片");return;}}
+     else stored="";
+    }
+    c.Name=name.Text.Trim();c.Group=group.Text.Trim();c.Gain=gain;c.Hotkey=hot.Text;
+    c.Symbol=chosenSymbol=="music"?null:chosenSymbol;c.Tint=string.IsNullOrWhiteSpace(chosenTint)?null:chosenTint;
+    if(coverDirty){string old=c.Cover??"";c.Cover=stored??"";if(old!=c.Cover)ReleaseCover(old);}
+    Dismiss();RegisterKeys();Save();
+    if(groupFilter!=null&&!lib.Clips.Any(x=>x.Group==groupFilter))groupFilter=null;
+    Go(0);
+   },true).M(9)).Align(HorizontalAlignment.Right).M(0,18,0,0));
+  Refresh();
+  ShowPanel("音效属性",body,540);
  }
  void PickFiles(){
   var pick=new OpenFileDialog{Multiselect=true,Filter="音频文件|*.mp3;*.wav;*.aac;*.m4a;*.flac;*.wma;*.mp4;*.ogg;*.opus;*.aiff|全部文件|*.*"};
   if(pick.ShowDialog(this)==true)Import(pick.FileNames);
  }
- async void Import(string[] files){
-  var existing=lib.Clips.Select(c=>c.File).ToHashSet(StringComparer.OrdinalIgnoreCase);
-  var added=new List<Clip>();int errors=0;
-  Info("正在导入…");
-  await Task.Run(()=>{foreach(var f in files)try{
-   var paths=Directory.Exists(f)?Directory.GetFiles(f):[f];
-   foreach(var file in paths)try{
-    if(!existing.Add(file))continue;
-    Clip c;
-    try{c=Ripple.Clip.From(file);}catch when(Path.GetExtension(file).ToLowerInvariant() is ".ogg" or ".opus" or ".flac" or ".aac" or ".m4a"){
-     var converted=RecordingPath();
-     var ps=new ProcessStartInfo("ffmpeg"){UseShellExecute=false,CreateNoWindow=true};
-     foreach(var arg in new[]{"-nostdin","-v","error","-protocol_whitelist","file,pipe","-i",file,"-vn","-ac","2","-ar","48000",converted})ps.ArgumentList.Add(arg);
-     using var proc=Process.Start(ps)!;proc.WaitForExit();if(proc.ExitCode!=0)throw new InvalidDataException();
-     c=Ripple.Clip.From(converted);c.Name=Path.GetFileNameWithoutExtension(file);
-    }
-    added.Add(c);
-   }catch{errors++;}
-  }catch{errors++;}});
-  lib.Clips.InsertRange(0,added);last=audio.Current??added.FirstOrDefault()??last;filter="全部音效";query="";Go(0);Save();UpdatePlayer();
-  Info($"已导入 {added.Count} 条音效"+(errors>0?$" · {errors} 个文件无法解码":""));
- }
  void LibraryMenu()=>Menu(("导入文件夹",()=>{
   var pick=new OpenFolderDialog();if(pick.ShowDialog(this)==true)Import([pick.FolderName]);
  }),("导出音效列表",()=>{
-  var save=new SaveFileDialog{Filter="Ripple 列表|*.json",FileName="Ripple.json"};if(save.ShowDialog(this)==true)lib.Save(save.FileName);
- }),("合并音效列表",()=>{
+  var save=new SaveFileDialog{Filter="Ripple 列表|*.json",FileName="Ripple.json"};if(save.ShowDialog(this)==true)try{lib.Export(save.FileName);}catch(Exception e){Info(e.Message);}
+ }),("合并音效列表",async()=>{
   var pick=new OpenFileDialog{Filter="Ripple 列表|*.json"};if(pick.ShowDialog(this)!=true)return;
-  try{var src=Library.Load(pick.FileName);int n=0;foreach(var c in src.Clips)if(c!=null&&!string.IsNullOrWhiteSpace(c.Name)&&File.Exists(c.File)&&!lib.Clips.Any(x=>x.File==c.File)){
-   var fresh=Ripple.Clip.From(c.File,c.Group??"我的音效");fresh.Name=c.Name;fresh.Star=c.Star;fresh.Hotkey=c.Hotkey??"";fresh.Gain=Math.Clamp(c.Gain,0,1.5);lib.Clips.Add(fresh);n++;
-  }Fill();Save();RegisterKeys();Info("已合并 "+n+" 条音效");}catch(Exception e){Info(e.Message);}
- }),("文字转语音",Speech));
+  try{await ImportAsync([],Library.Load(pick.FileName).Clips);}catch(Exception e){Info(e.Message);}
+ }));
 }
