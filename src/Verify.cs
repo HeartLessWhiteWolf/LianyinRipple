@@ -19,8 +19,9 @@ public partial class Shell {
    using(var stream=File.Create(bus))stream.SetLength(262208);
    audio.TestBus=bus;
    var inputs=new List<string>();
+   string[] demoNames=["晨雾来信","雨落窗边","星际穿梭","猫步轻敲","夏夜晚风","霓虹回声","旧磁带","月光倒带"];
    for(int i=0;i<8;i++){
-    string file=Path.Combine(temp,"回归测试 "+(i+1)+".wav");
+    string file=Path.Combine(temp,demoNames[i]+".wav");
     WaveFileWriter.CreateWaveFile16(file,new NAudio.Wave.SampleProviders.SignalGenerator(48000,1){Frequency=500+i*25,Gain=.02}.Take(TimeSpan.FromSeconds(i==2?.38:3.8)));
     inputs.Add(file);
    }
@@ -70,12 +71,12 @@ public partial class Shell {
    await Perf("Idle",2000);
    lib.Mode="仅耳机";lib.Monitor=.015f;lib.Repeat=true;Play(lib.Clips[5]);await Task.Delay(650);
    await Perf("UI + playback",2000);StopAll();await Task.Delay(350);lib.Repeat=false;lib.Mode="双路";last=lib.Clips[0];UpdatePlayer();Toast.Visibility=Visibility.Collapsed;
-   await Snap("grid");search!.Text="测试 1";Require(tiles.Count==1,"search");
+   await Snap("grid");search!.Text="晨雾";Require(tiles.Count==1,"search");
    search.Text="";var c=lib.Clips[2];c.Star=true;filter="星标音效";Fill();Require(tiles.Count==1,"favorites");filter="全部音效";
    Require(ribbon==null&&meters.Count==0,"library without sharing controls");
-   c.Group="测试分组";c.LastPlayed=1;filter="最近播放";Fill();
+   c.Group="夜色收藏";c.LastPlayed=1;filter="最近播放";Fill();
    Require(Filtered().SequenceEqual(new[]{lib.Clips[5],c}),"recent sorted newest first");
-   groupFilter=c.Group;query="测试 3";Go(0);
+   groupFilter=c.Group;query="星际";Go(0);
    Require(tiles.Count==1&&tiles.ContainsKey(c),"recent with group and search");
    filter="星标音效";Fill();Require(tiles.Count==1&&tiles.ContainsKey(c),"favorites with group and search");
    OpenLibrary();Require(tiles.Count==8,"clear filters");
@@ -207,6 +208,7 @@ public partial class Shell {
     StopAll();await signal.WaitForExitAsync();
    }
    lib.Appearance="浅色";lib.Palette="鸢尾紫";Restyle();compact=false;Toast.Visibility=Visibility.Collapsed;
+   lib.App=.75f;lib.Send=.7f;lib.Monitor=.65f;lib.Mode="双路";Go(4);await Snap("dashboard-home");
    string json=Path.Combine(temp,"roundtrip.json");lib.Save(json);Require(Library.Load(json).Clips[2].Star,"settings round trip");
    string trim=Path.Combine(temp,"trim.wav");Cut(c,.1,.33,trim,true,true,.5f);Require(Math.Abs(Ripple.Clip.From(trim).Duration-.23)<.002,"trim reverse fade export");
    var items=await Task.Run(EnumerateApps);Require(items.Count>0,"process enumeration "+items.Count);
