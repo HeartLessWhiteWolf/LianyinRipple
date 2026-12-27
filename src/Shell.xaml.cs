@@ -44,7 +44,10 @@ public partial class Shell:Window {
   Microsoft.Win32.SystemEvents.UserPreferenceChanged+=SystemThemeChanged;
   Closed+=(_,_)=>Microsoft.Win32.SystemEvents.UserPreferenceChanged-=SystemThemeChanged;
   if(!test){
-   tray=new(){Icon=new System.Drawing.Icon(Path.Combine(AppContext.BaseDirectory,"Ripple.ico")),Visible=true,Text="涟音 Ripple"};
+   System.Drawing.Icon trayIcon;
+   try{trayIcon=System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!)??System.Drawing.SystemIcons.Application;}
+   catch{trayIcon=System.Drawing.SystemIcons.Application;}
+   tray=new(){Icon=trayIcon,Visible=true,Text="涟音 Ripple"};
    var menu=new Forms.ContextMenuStrip();menu.Items.Add("打开涟音",null,(_,_)=>Restore());menu.Items.Add("停止所有声音",null,(_,_)=>StopAll());
    menu.Items.Add("退出",null,(_,_)=>{leaving=true;Close();});tray.ContextMenuStrip=menu;tray.DoubleClick+=(_,_)=>Restore();
   }

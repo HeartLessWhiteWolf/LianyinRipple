@@ -16,11 +16,14 @@
 
 | 文件 | 类型 | 说明 |
 | --- | --- | --- |
-| `Ripple-1.3.0-setup-x64.exe` | 安装版（推荐） | 自带 .NET 10 运行时。安装到 `Program Files\Ripple`，创建开始菜单与可选桌面快捷方式，带卸载项；安装时需要一次 UAC。 |
-| `Ripple-1.3-portable-win-x64.zip` | 绿色便携版 | 自带 .NET 10 运行时，解压后运行 `Ripple\Ripple.exe`，不写安装目录，不需要管理员权限。约 71 MB 压缩包，解压后约 172 MB。 |
-| `Ripple-1.3-win-x64.zip` | 轻量版 | 约 0.8 MB，需要目标电脑已安装 .NET 10 桌面运行时。 |
+| `Ripple-1.3.0-setup-x64.exe` | 完整安装版（推荐） | 自带 .NET 10 运行时。安装到 `Program Files\Ripple`，创建开始菜单与可选桌面快捷方式，带卸载项；安装时需要一次 UAC。约 50 MB。 |
+| `Ripple-1.3.0-setup-lite-x64.exe` | 轻量安装版 | 体积约 2.5 MB，需要目标电脑已安装 .NET 10 桌面运行时（x64）；缺失时会提示并可打开官方下载页。 |
+| `Ripple-1.3-portable-win-x64.zip` | 绿色便携版 · 自包含 | 自带 .NET 10 运行时，解压后运行 `Ripple\Ripple.exe`，不写安装目录，不需要管理员权限。约 66 MB 压缩包，解压后约 166 MB。 |
+| `Ripple-1.3-win-x64.zip` | 轻量便携版 | 约 0.8 MB，需要目标电脑已安装 .NET 10 桌面运行时。 |
 
 每个发布包旁边都附有 `.sha256` 校验文件；可用 `Get-FileHash <文件> -Algorithm SHA256` 核对。
+
+所有发布包都使用同一套清爽目录：根目录只有单文件 `Ripple.exe`、`README.md` 和 `LICENSE`，其余归入 `mic\`（MicSetup.ps1、RippleMic.dll）与 `licenses\`（第三方许可）。不再有满目录的 .NET 系统 DLL；安装版装好后的目录也是这个结构。
 
 ### 安装提示
 
@@ -35,7 +38,7 @@
 - `tests/ui.log`：106 行 PASS（含 PASS ALL），覆盖音效库、封面与外观、悬停播放层、导入副本、垃圾箱、批量删除、热键、电平、立体声监听、发送端独立均衡与立体声剪辑。
 - 立体声监听实测（左 440 Hz、右 1320 Hz，50% 监听）：`L440=0.00999 · L1320=0.00000 · R440=0.00000 · R1320=0.00999`；发送端独立均衡后 RMS `0.01024`，未均衡基准 `0.00700`，监听幅度未变。
 - 发送总线隔离 `tests/isolation.log`：约 72–81 dB（随调度与相位波动）。
-- 安装版已在本机做静默安装 → 启动 `--verify` 回归 → 静默卸载验证：快捷方式与卸载项被清理，`%LOCALAPPDATA%\Ripple` 数据与已安装的 RippleMic 扩展保持不变（卸载询问的默认选项为保留）。
+- 完整安装版与轻量安装版都已在本机做静默安装 → 安装后的 `Ripple.exe --verify` 全部通过 → 静默卸载验证：快捷方式与卸载项被清理，`%LOCALAPPDATA%\Ripple` 数据与已安装的 RippleMic 扩展保持不变（卸载询问的默认选项为保留）。
 
 ### 文档
 

@@ -1,9 +1,22 @@
 ; 涟音 Ripple · Windows x64 安装包脚本（Inno Setup 6）
+; 完整安装版（自带 .NET 10 运行时）：ISCC.exe Ripple.iss
+; 轻量安装版（需要系统已装 .NET 10 桌面运行时）：ISCC.exe /DMyLite=1 Ripple.iss
+
+#ifndef MyLite
+  #define MyLite 0
+#endif
+#if MyLite
+  #define MySourceDir "..\dist\release\lite"
+  #define MyOutputBase "Ripple-1.3.0-setup-lite-x64"
+#else
+  #define MySourceDir "..\dist\release\full"
+  #define MyOutputBase "Ripple-1.3.0-setup-x64"
+#endif
+
 #define MyAppName "涟音 Ripple"
 #define MyAppVersion "1.3.0"
 #define MyAppPublisher "HeartLessWhiteWolf"
 #define MyAppExeName "Ripple.exe"
-#define MyPortableDir "..\dist\Ripple-1.3-portable"
 
 [Setup]
 AppId={{E2931862-DEC3-452D-905E-97C874931558}
@@ -28,7 +41,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.22000
 OutputDir=..\dist
-OutputBaseFilename=Ripple-1.3.0-setup-x64
+OutputBaseFilename={#MyOutputBase}
 SetupIconFile=..\assets\Ripple.ico
 UninstallDisplayIcon={app}\Ripple.exe
 UninstallDisplayName={#MyAppName}
@@ -47,17 +60,57 @@ Name: "chinesesimplified"; MessagesFile: "Languages\ChineseSimplified.isl"
 Name: "desktopicon"; Description: "创建桌面快捷方式(&D)"; GroupDescription: "附加图标:"; Flags: checkedonce
 
 [Files]
-Source: "{#MyPortableDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "MicUninstall.ps1"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#MySourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "MicUninstall.ps1"; DestDir: "{app}\mic"; Flags: ignoreversion
 
 [Icons]
-Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\Ripple.ico"; Comment: "本地音效库与应用混音"
-Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\Ripple.ico"; Tasks: desktopicon
+Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Comment: "本地音效库与应用混音"
+Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "启动 {#MyAppName}"; Flags: nowait postinstall skipifsilent
 
 [Code]
+function HasDotNet10Desktop(): Boolean;
+var
+  Root, InstallLocation: String;
+  FindRec: TFindRec;
+begin
+  Result := False;
+  InstallLocation := '';
+  RegQueryStringValue(HKEY_LOCAL_MACHINE, 'SOFTWARE\dotnet\Setup\InstalledVersions\x64', 'InstallLocation', InstallLocation);
+  Root := InstallLocation;
+  if Root = '' then Root := ExpandConstant('{commonpf64}\dotnet\');
+  if Copy(Root, Length(Root), 1) <> '\' then Root := Root + '\';
+  Root := Root + 'shared\Microsoft.WindowsDesktop.App';
+  if FindFirst(Root + '\10.*', FindRec) then
+  try
+    repeat
+      if (FindRec.Attributes and $10) <> 0 then Result := True;
+    until Result or not FindNext(FindRec);
+  finally
+    FindClose(FindRec);
+  end;
+end;
+
+function InitializeSetup(): Boolean;
+var
+  ErrorCode: Integer;
+begin
+  Result := True;
+#if MyLite
+  if not HasDotNet10Desktop() then
+  begin
+    if SuppressibleMsgBox('未检测到 .NET 10 桌面运行时（x64）。' + #13#10 +
+      '这个轻量安装包只包含涟音 Ripple 主程序，请先安装 .NET 10 Desktop Runtime；' + #13#10 +
+      '或者改用自带运行时的完整安装版。' + #13#10 + #13#10 +
+      '是否打开 .NET 10 官方下载页面？', mbConfirmation, MB_YESNO, IDNO) = IDYES then
+      ShellExec('open', 'https://dotnet.microsoft.com/download/dotnet/10.0', '', '', SW_SHOW, ewNoWait, ErrorCode);
+    Result := False;
+  end;
+#endif
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   ResultCode: Integer;
@@ -71,11 +124,11 @@ begin
         mbConfirmation, MB_YESNO, IDNO) = IDYES then
       begin
         Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
-          '-NoProfile -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\MicUninstall.ps1') + '"',
-          ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, ResultCode);
+          '-NoProfile -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\mic\MicUninstall.ps1') + '"',
+          ExpandConstant('{app}\mic'), SW_HIDE, ewWaitUntilTerminated, ResultCode);
         if ResultCode <> 0 then
           SuppressibleMsgBox('RippleMic 扩展的卸载脚本返回了错误代码 ' + IntToStr(ResultCode) + '。' + #13#10 +
-            '可在卸载后手动运行程序目录中的 MicUninstall.ps1，或重新安装后在应用内卸载扩展。',
+            '可在卸载后手动运行程序目录 mic 文件夹中的 MicUninstall.ps1，或重新安装后在应用内卸载扩展。',
             mbError, MB_OK, IDOK);
       end;
     if DirExists(ExpandConstant('{localappdata}\Ripple')) then

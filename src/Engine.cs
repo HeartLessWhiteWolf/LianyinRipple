@@ -93,7 +93,7 @@ public static class Devices {
   string guid=Guid.Parse(device.Substring(device.LastIndexOf('{'))).ToString("B");
   var ps=Path.Combine(Environment.SystemDirectory,@"WindowsPowerShell\v1.0\powershell.exe");
   var p=new ProcessStartInfo(ps){UseShellExecute=true,Verb="runas",WindowStyle=ProcessWindowStyle.Hidden};
-  foreach(var a in new[]{"-NoProfile","-NonInteractive","-File",Path.Combine(AppContext.BaseDirectory,"MicSetup.ps1"),"-Action",action,"-Device",guid})p.ArgumentList.Add(a);
+  foreach(var a in new[]{"-NoProfile","-NonInteractive","-File",Path.Combine(AppContext.BaseDirectory,"mic","MicSetup.ps1"),"-Action",action,"-Device",guid})p.ArgumentList.Add(a);
   return Process.Start(p);
  }
 }

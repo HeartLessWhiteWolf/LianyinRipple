@@ -89,15 +89,29 @@
 
 | 版本 | 适合谁 | 需要 .NET 10 桌面运行时 | 大小 |
 | --- | --- | --- | --- |
-| **[安装版](https://github.com/HeartLessWhiteWolf/LianyinRipple/releases/download/v1.3.0/Ripple-1.3.0-setup-x64.exe)** | 想一步装好；要开始菜单、可选桌面快捷方式与卸载项 | 不需要（自带运行时） | 约 51 MB |
-| **[绿色便携版 · 自包含](https://github.com/HeartLessWhiteWolf/LianyinRipple/releases/download/v1.3.0/Ripple-1.3-portable-win-x64.zip)** | 解压即用；放 U 盘或任意文件夹，不写安装目录 | 不需要（自带运行时） | 约 71 MB 压缩包 |
-| **[轻量版 · 框架依赖](https://github.com/HeartLessWhiteWolf/LianyinRipple/releases/download/v1.3.0/Ripple-1.3-win-x64.zip)** | 已经安装 .NET 10 桌面运行时的电脑 | 需要 | 约 0.8 MB |
+| **[完整安装版](https://github.com/HeartLessWhiteWolf/LianyinRipple/releases/download/v1.3.0/Ripple-1.3.0-setup-x64.exe)** | 想一步装好，不关心目标电脑有没有 .NET；带开始菜单、可选桌面快捷方式与卸载项 | 不需要（自带运行时） | 约 50 MB |
+| **[轻量安装版](https://github.com/HeartLessWhiteWolf/LianyinRipple/releases/download/v1.3.0/Ripple-1.3.0-setup-lite-x64.exe)** | 已装 .NET 10 桌面运行时，想要一个很小的安装包 | 需要；缺失时会提示并打开官方下载页 | 约 2.5 MB |
+| **[绿色便携版 · 自包含](https://github.com/HeartLessWhiteWolf/LianyinRipple/releases/download/v1.3.0/Ripple-1.3-portable-win-x64.zip)** | 解压即用；放 U 盘或任意文件夹，不写安装目录 | 不需要（自带运行时） | 约 66 MB 压缩包 |
+| **[轻量便携版](https://github.com/HeartLessWhiteWolf/LianyinRipple/releases/download/v1.3.0/Ripple-1.3-win-x64.zip)** | 已经安装 .NET 10 桌面运行时，想要一个极小的单文件程序 | 需要 | 约 0.8 MB |
 
-**安装版** 推荐第一次使用的同学：下载后双击运行，按向导安装到 `Program Files\Ripple`（需要一次 UAC），然后从桌面或开始菜单打开。
+**完整安装版** 推荐第一次使用的同学：下载后双击运行，按向导安装到 `Program Files\Ripple`（需要一次 UAC），然后从桌面或开始菜单打开。**轻量安装版** 只打包主程序，体积约 2.5 MB；检测不到 .NET 10 桌面运行时（x64）时会提示并可打开官方下载页面。
 
-**绿色便携版** 解压后进入 `Ripple` 文件夹，双击 `Ripple.exe` 即可。主程序以普通用户权限运行，不需要安装；解压后约 172 MB（其中大部分是自带的 .NET 运行时）。
+**绿色便携版** 解压后进入 `Ripple` 文件夹，双击 `Ripple.exe` 即可。主程序以普通用户权限运行，不需要安装。发布包已改为**单文件 `Ripple.exe` + 子文件夹**，不再是满目录散的 DLL：
 
-**更新与数据**：三种版本都把配置、音效副本、封面和录音放在 `%LOCALAPPDATA%\Ripple`。更新时退出 Ripple，安装新版本或在旧目录上解压覆盖即可，音效库不受影响。卸载安装版时会询问是否一并移除 RippleMic 扩展与本地数据（默认保留数据）。
+```text
+Ripple\
+  Ripple.exe              主程序（自带运行时的版本约 166 MB）
+  mic\
+    MicSetup.ps1          麦克风扩展安装 / 卸载脚本
+    RippleMic.dll         RippleMic 扩展
+  licenses\               第三方组件许可
+  README.md
+  LICENSE
+```
+
+完整安装包装好后的目录也是同样的结构（另加卸载程序的小文件）。`Ripple.exe` 是单文件发布，首次启动时可能会稍等片刻解压原生组件。
+
+**更新与数据**：四种版本都把配置、音效副本、封面和录音放在 `%LOCALAPPDATA%\Ripple`。更新时退出 Ripple，安装新版本或在旧目录上解压覆盖即可，音效库不受影响。卸载安装版时会询问是否一并移除 RippleMic 扩展与本地数据（默认保留数据）。
 
 **关于签名**：当前版本没有 Authenticode 代码签名证书。Windows SmartScreen 可能提示「未知发布者」，可点击「更多信息 → 仍要运行」。文件属性里的公司、版权与注释显示了作者 `HeartLessWhiteWolf`，那是署名元数据，不是证书签名。
 
@@ -111,8 +125,9 @@ Get-FileHash .\Ripple-1.3-portable-win-x64.zip -Algorithm SHA256
 ```
 
 - [安装版校验和](https://github.com/HeartLessWhiteWolf/LianyinRipple/releases/download/v1.3.0/Ripple-1.3.0-setup-x64.exe.sha256)
+- [轻量安装版校验和](https://github.com/HeartLessWhiteWolf/LianyinRipple/releases/download/v1.3.0/Ripple-1.3.0-setup-lite-x64.exe.sha256)
 - [绿色便携版校验和](https://github.com/HeartLessWhiteWolf/LianyinRipple/releases/download/v1.3.0/Ripple-1.3-portable-win-x64.zip.sha256)
-- [轻量版校验和](https://github.com/HeartLessWhiteWolf/LianyinRipple/releases/download/v1.3.0/Ripple-1.3-win-x64.zip.sha256)
+- [轻量便携版校验和](https://github.com/HeartLessWhiteWolf/LianyinRipple/releases/download/v1.3.0/Ripple-1.3-win-x64.zip.sha256)
 
 </details>
 

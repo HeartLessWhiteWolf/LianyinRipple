@@ -15,11 +15,14 @@
   <Nullable>enable</Nullable>
   <ApplicationIcon Condition="Exists('../assets/Ripple.ico')">../assets/Ripple.ico</ApplicationIcon>
  </PropertyGroup>
- <ItemGroup><Content Include="../docs/NAudio-LICENSE.txt" Link="NAudio-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" /><Content Include="MicSetup.ps1" CopyToOutputDirectory="PreserveNewest" />
+ <ItemGroup>
   <AssemblyMetadata Include="Author" Value="HeartLessWhiteWolf" />
   <PackageReference Include="NAudio" Version="2.2.1" />
-  <Content Include="../native/bin/*.dll;../assets/Ripple.ico" CopyToOutputDirectory="PreserveNewest" Link="%(Filename)%(Extension)" />
-  <Content Include="../docs/TagLibSharp-LICENSE.txt" Link="TagLibSharp-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+  <Content Include="MicSetup.ps1" Link="mic\MicSetup.ps1" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  <Content Include="../native/bin/RippleMic.dll" Link="mic\RippleMic.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+  <Content Include="../native/bin/RippleCapture.dll" Link="RippleCapture.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  <Content Include="../docs/NAudio-LICENSE.txt" Link="licenses\NAudio-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  <Content Include="../docs/TagLibSharp-LICENSE.txt" Link="licenses\TagLibSharp-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   <PackageReference Include="TagLibSharp" Version="2.3.0" />
  </ItemGroup>
 </Project>
