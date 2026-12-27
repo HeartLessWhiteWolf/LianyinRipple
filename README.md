@@ -89,8 +89,8 @@
 
 | 版本 | 适合谁 | 需要 .NET 10 桌面运行时 | 大小 |
 | --- | --- | --- | --- |
-| **[安装版](https://github.com/HeartLessWhiteWolf/LianyinRipple/releases/download/v1.3.0/Ripple-1.3.0-setup-x64.exe)** | 想一步装好；要开始菜单、可选桌面快捷方式与卸载项 | 不需要（自带运行时） | 约 54 MB |
-| **[绿色便携版 · 自包含](https://github.com/HeartLessWhiteWolf/LianyinRipple/releases/download/v1.3.0/Ripple-1.3-portable-win-x64.zip)** | 解压即用；放 U 盘或任意文件夹，不写安装目录 | 不需要（自带运行时） | 约 74 MB 压缩包 |
+| **[安装版](https://github.com/HeartLessWhiteWolf/LianyinRipple/releases/download/v1.3.0/Ripple-1.3.0-setup-x64.exe)** | 想一步装好；要开始菜单、可选桌面快捷方式与卸载项 | 不需要（自带运行时） | 约 51 MB |
+| **[绿色便携版 · 自包含](https://github.com/HeartLessWhiteWolf/LianyinRipple/releases/download/v1.3.0/Ripple-1.3-portable-win-x64.zip)** | 解压即用；放 U 盘或任意文件夹，不写安装目录 | 不需要（自带运行时） | 约 71 MB 压缩包 |
 | **[轻量版 · 框架依赖](https://github.com/HeartLessWhiteWolf/LianyinRipple/releases/download/v1.3.0/Ripple-1.3-win-x64.zip)** | 已经安装 .NET 10 桌面运行时的电脑 | 需要 | 约 0.8 MB |
 
 **安装版** 推荐第一次使用的同学：下载后双击运行，按向导安装到 `Program Files\Ripple`（需要一次 UAC），然后从桌面或开始菜单打开。

@@ -17,7 +17,7 @@
 | 文件 | 类型 | 说明 |
 | --- | --- | --- |
 | `Ripple-1.3.0-setup-x64.exe` | 安装版（推荐） | 自带 .NET 10 运行时。安装到 `Program Files\Ripple`，创建开始菜单与可选桌面快捷方式，带卸载项；安装时需要一次 UAC。 |
-| `Ripple-1.3-portable-win-x64.zip` | 绿色便携版 | 自带 .NET 10 运行时，解压后运行 `Ripple\Ripple.exe`，不写安装目录，不需要管理员权限。约 74 MB 压缩包，解压后约 172 MB。 |
+| `Ripple-1.3-portable-win-x64.zip` | 绿色便携版 | 自带 .NET 10 运行时，解压后运行 `Ripple\Ripple.exe`，不写安装目录，不需要管理员权限。约 71 MB 压缩包，解压后约 172 MB。 |
 | `Ripple-1.3-win-x64.zip` | 轻量版 | 约 0.8 MB，需要目标电脑已安装 .NET 10 桌面运行时。 |
 
 每个发布包旁边都附有 `.sha256` 校验文件；可用 `Get-FileHash <文件> -Algorithm SHA256` 核对。
