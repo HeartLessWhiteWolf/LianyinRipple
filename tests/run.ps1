@@ -1,0 +1,18 @@
+# Test tones are audible. Use -Microphone only with all voice chats closed.
+param([switch]$Microphone)
+$ErrorActionPreference='Stop'
+Push-Location (Split-Path -Parent $PSScriptRoot)
+try {
+ $exe=(Resolve-Path .\dist\Ripple\Ripple.exe).Path
+ if(Get-Process -Name Ripple -ErrorAction SilentlyContinue){throw "Exit Ripple before running tests."}
+ $jobs=@('--verify tests','--test-tap tests\isolation.log')
+ if($Microphone){
+  if(!(Test-Path -LiteralPath "$env:ProgramFiles\RippleMic\installation.json")){throw 'Install Ripple Mic first.'}
+  $jobs+=@('--test-mic tests\mic.log','--test-mix tests\mix.log')
+ }
+ foreach ($job in $jobs){
+  $p=Start-Process -FilePath $exe -ArgumentList $job -WindowStyle Hidden -Wait -PassThru
+  if($p.ExitCode -ne 0){throw "Failed: $job. Check tests/*.log"}
+  "PASS $job"
+ }
+}finally{Pop-Location}

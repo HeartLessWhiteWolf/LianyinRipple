@@ -1,0 +1,13 @@
+src/bin/
+src/obj/
+native/bin/
+dist/
+assets/*.wav
+tests/*.wav
+tests/*.log
+tests/*.png
+tests/startup.json
+tests/ui-*/
+tests/roundtrip.json
+*.user
+.vs/
