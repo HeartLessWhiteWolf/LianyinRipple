@@ -2,15 +2,18 @@ namespace Ripple;
 
 public sealed partial class Library
 {
+    public const string HomeGroup = "我的音效";
     public List<string> Groups { get; set; } = [];
 
     public string[] GroupNames() => (Groups ?? []).Concat(Clips.Select(c => c.Group).Distinct().Order())
-        .Where(n => !string.IsNullOrWhiteSpace(n)).Distinct().ToArray();
+        .Append(HomeGroup).Where(n => !string.IsNullOrWhiteSpace(n)).Distinct().ToArray();
 }
 
 public partial class Shell
 {
     Clip? draggingClip;
+    string? draggingGroup;
+    const string GroupFormat = "Ripple.LocalGroup";
     const string ClipFormat = "Ripple.LocalClip";
 
     void SelectGroup(string? group, string view = "全部音效", bool clearSearch = false)
@@ -22,19 +25,25 @@ public partial class Shell
         Go(Screen.Library);
     }
 
-    void NewGroup(Clip? source = null)
+    void EditGroup(Clip? source = null, string? rename = null)
     {
-        var name = new TextBox { Height = 38, MaxLength = 40 };
-        var hint = Txt(source == null ? "创建后可将音效拖到新标签上" : $"将「{source.Name}」移入新分组", 12, Sub);
-        void AddGroup()
+        if (rename == Library.HomeGroup) return;
+        var name = new TextBox { Height = 38, MaxLength = 40, Text = rename ?? "" };
+        var hint = Txt(rename != null ? "保留音效和分组顺序" : source == null ? "创建后可将音效拖到新标签上" : $"将「{source.Name}」移入新分组", 12, Sub);
+        void Submit()
         {
             string value = name.Text.Trim();
             var groups = lib.GroupNames();
             if (value.Length == 0 || value is "全部音效" or "星标音效" or "最近播放"
-                || groups.Contains(value, StringComparer.OrdinalIgnoreCase))
+                || groups.Any(g => g != rename && string.Equals(g, value, StringComparison.OrdinalIgnoreCase)))
             {
                 hint.Text = value.Length == 0 ? "请填写分组名称" : "名称已使用，请换个名称";
                 hint.Foreground = B("#D9435F");
+                return;
+            }
+            if (rename != null)
+            {
+                ChangeGroup(rename, value);
                 return;
             }
             lib.Groups = [.. groups, value];
@@ -43,10 +52,99 @@ public partial class Shell
             Save();
             SelectGroup(value, clearSearch: true);
         }
-        name.KeyDown += (_, e) => { if (e.Key == Key.Enter) { e.Handled = true; AddGroup(); } };
-        ShowPanel("新建分组", Col(Field("分组名称", name), hint.M(0, 8),
-            Row(Pill("取消", Dismiss), Pill("创建", AddGroup, true).M(8)).Align(HorizontalAlignment.Right).M(0, 18)), 396);
+        name.KeyDown += (_, e) => { if (e.Key == Key.Enter) { e.Handled = true; Submit(); } };
+        ShowPanel(rename == null ? "新建分组" : "重命名分组", Col(Field("分组名称", name), hint.M(0, 8),
+            Row(Pill("取消", Dismiss), Pill(rename == null ? "创建" : "保存", Submit, true).M(8)).Align(HorizontalAlignment.Right).M(0, 18)), 396);
         name.Focus();
+        name.SelectAll();
+    }
+
+    void ConfirmDeleteGroup(string group)
+    {
+        if (group == Library.HomeGroup) return;
+        int count = lib.Clips.Count(c => c.Group == group);
+        var title = Txt($"删除「{group}」？", 15, Ink, true);
+        title.TextWrapping = TextWrapping.Wrap;
+        var note = Txt(count == 0 ? "这是空分组，不会删除任何音效。" :
+            $"{count} 条音效将移回「{Library.HomeGroup}」，文件、星标和热键都会保留。", 13, Sub);
+        note.TextWrapping = TextWrapping.Wrap;
+        var remove = Btn(Txt("删除分组", 13, "#D9435F", true), () => ChangeGroup(group, null), "#FFF0F3");
+        remove.Height = 38;
+        remove.Padding = new(16, 0, 16, 0);
+        ShowPanel("删除分组", Col(title, note.M(0, 8),
+            Row(Pill("取消", Dismiss), remove.M(8)).Align(HorizontalAlignment.Right).M(0, 18)), 408);
+    }
+
+    void ChangeGroup(string oldName, string? newName)
+    {
+        if (oldName == Library.HomeGroup || !lib.Groups.Contains(oldName)) return;
+        if (importing) { Info("正在导入音效，请在导入完成后修改分组"); return; }
+        string destination = newName ?? Library.HomeGroup;
+        if (newName == null) lib.Groups.Remove(oldName);
+        else lib.Groups[lib.Groups.IndexOf(oldName)] = newName;
+        // Restoring a trashed clip must not recreate a retired group.
+        foreach (var clip in lib.Clips.Concat(lib.Trash.Select(t => t.Clip)))
+            if (clip.Group == oldName) clip.Group = destination;
+        Dismiss();
+        Save();
+        if (groupFilter == oldName) SelectGroup(destination);
+        else Go(Screen.Library);
+        Info(newName == null ? "已删除分组，音效保留在「我的音效」" : "已重命名分组");
+    }
+
+    bool PlaceGroup(string source, string target, bool after)
+    {
+        var groups = lib.Groups;
+        if (source == target || !groups.Contains(target) || !groups.Remove(source)) return false;
+        groups.Insert(groups.IndexOf(target) + (after ? 1 : 0), source);
+        Save();
+        Go(Screen.Library);
+        return true;
+    }
+
+    void WireGroupDrag(Button tab, string group)
+    {
+        Point? down = null;
+        tab.PreviewMouseLeftButtonDown += (_, e) => down = e.GetPosition(tab);
+        tab.LostMouseCapture += (_, _) => down = null;
+        tab.PreviewMouseMove += (_, e) =>
+        {
+            if (e.LeftButton != MouseButtonState.Pressed || down is not Point origin || !tab.IsMouseCaptured) return;
+            var delta = e.GetPosition(tab) - origin;
+            if (Math.Abs(delta.X) < SystemParameters.MinimumHorizontalDragDistance &&
+                Math.Abs(delta.Y) < SystemParameters.MinimumVerticalDragDistance) return;
+            tab.ReleaseMouseCapture();
+            e.Handled = true;
+            draggingGroup = group;
+            tab.Opacity = .55;
+            try { DragDrop.DoDragDrop(tab, new DataObject(GroupFormat, "move"), DragDropEffects.Move); }
+            finally { draggingGroup = null; tab.Opacity = 1; }
+        };
+        bool After(DragEventArgs e) => e.GetPosition(tab).X >= tab.ActualWidth / 2;
+        void ResetMarker()
+        {
+            tab.BorderThickness = new(0);
+            tab.Padding = new(9, 4, 9, 4);
+        }
+        tab.BorderBrush = B(Accent);
+        tab.DragOver += (_, e) =>
+        {
+            if (draggingGroup == null || !e.Data.GetDataPresent(GroupFormat)) return;
+            e.Handled = true;
+            e.Effects = draggingGroup == group ? DragDropEffects.None : DragDropEffects.Move;
+            if (draggingGroup == group) return;
+            bool after = After(e);
+            tab.BorderThickness = after ? new(0, 0, 3, 0) : new(3, 0, 0, 0);
+            tab.Padding = after ? new(9, 4, 6, 4) : new(6, 4, 9, 4);
+        };
+        tab.DragLeave += (_, _) => ResetMarker();
+        tab.Drop += (_, e) =>
+        {
+            ResetMarker();
+            if (draggingGroup is not string source || !e.Data.GetDataPresent(GroupFormat)) return;
+            e.Handled = true;
+            e.Effects = PlaceGroup(source, group, After(e)) ? DragDropEffects.Move : DragDropEffects.None;
+        };
     }
 
     UIElement GroupTabs(string[] groups)
@@ -65,23 +163,15 @@ public partial class Shell
                 selected ? Soft : "Transparent", group == null ? text : $"{text} · 拖到这里移动音效");
             b.Height = 32;
             b.Padding = new(9, 4, 9, 4);
-            if (selected) current = b;
+            if (draggingGroup == null ? selected : group == draggingGroup) current = b;
             if (group != null)
             {
                 DropTarget(b, c => MoveToGroup(c, group));
-                b.MouseRightButtonUp += (_, e) =>
-                {
-                    if (lib.Clips.Any(c => c.Group == group)) return;
-                    e.Handled = true;
-                    Menu(("删除空分组", () =>
-                    {
-                        if (lib.Clips.Any(c => c.Group == group)) return;
-                        lib.Groups.Remove(group);
-                        Save();
-                        if (groupFilter == group) SelectGroup(null);
-                        else Go(Screen.Library);
-                    }));
-                };
+                WireGroupDrag(b, group);
+                b.ToolTip = group == Library.HomeGroup ? "我的音效 · 默认分组，可拖动排序" : $"{group} · 拖动排序，右键管理";
+                if (group != Library.HomeGroup)
+                    b.ContextMenu = BuildMenu(("重命名分组", () => EditGroup(rename: group)),
+                        ("删除分组", () => ConfirmDeleteGroup(group)));
             }
             return strip.Add(b);
         }
@@ -114,7 +204,7 @@ public partial class Shell
             arrow.AllowDrop = true;
             arrow.DragOver += (_, e) =>
             {
-                if (draggingClip == null || Environment.TickCount64 < next) return;
+                if ((draggingClip == null && draggingGroup == null) || Environment.TickCount64 < next) return;
                 next = Environment.TickCount64 + 380;
                 Slide();
             };
@@ -123,9 +213,9 @@ public partial class Shell
         var left = panel.Add(Arrow(-1));
         panel.Add(scroll, 1);
         var right = panel.Add(Arrow(1), 2);
-        var plus = panel.Add(IBtn("\uE710", "新建分组", () => NewGroup(), Accent, 15).Size(32, 32), 3);
+        var plus = panel.Add(IBtn("\uE710", "新建分组", () => EditGroup(), Accent, 15).Size(32, 32), 3);
         plus.Background = B(Soft);
-        DropTarget(plus, c => NewGroup(c));
+        DropTarget(plus, c => EditGroup(c));
         scroll.ScrollChanged += (_, _) =>
         {
             left.Visibility = right.Visibility = scroll.ExtentWidth > panel.ActualWidth - 31 ? Visibility.Visible : Visibility.Collapsed;

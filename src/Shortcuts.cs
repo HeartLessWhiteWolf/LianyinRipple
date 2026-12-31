@@ -105,10 +105,10 @@ public partial class Shell
     {
         "播放" or "继续播放" => "\uE768",
         "暂停" => "\uE769",
-        "编辑音效" => "\uE70F",
+        "编辑音效" or "重命名分组" => "\uE70F",
         "设置热键" => "\uE765",
         "剪辑与导出" => "\uE8C6",
-        "移到垃圾箱" => "\uE74D",
+        "移到垃圾箱" or "删除分组" => "\uE74D",
         "导入文件夹" => "\uE8B7",
         "导出音效列表" => "\uE898",
         "合并音效列表" => "\uE710",
@@ -133,7 +133,7 @@ public partial class Shell
         };
         foreach (var (txt, action) in entries)
         {
-            bool danger = txt == "移到垃圾箱";
+            bool danger = txt is "移到垃圾箱" or "删除分组";
             if (danger)
                 menu.Items.Add(new Separator { Height = 1, Background = B(Line), Margin = new(9, 4, 9, 4) });
             var label = Txt(txt, 14, danger ? "#D9435F" : Ink, true);

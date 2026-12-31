@@ -449,6 +449,43 @@ public partial class Shell
         Root.UpdateLayout();
         Toast.Visibility=Visibility.Collapsed;
         await snap("library-tabs");
+        check(PlaceGroup("游戏","我的音效",false) && lib.Groups.IndexOf("游戏")+1==lib.Groups.IndexOf("我的音效")
+            && PlaceGroup("我的音效","游戏",false),"reorder group tabs without changing clip order");
+        lib.Snapshot().Save(groupFile);
+        check(Library.RecoverLocal(groupFile).Groups.SequenceEqual(lib.Groups) &&
+            lib.Clips.SequenceEqual([firstClip,hiddenClip,thirdClip]),"group order survives reload independently");
+        SelectGroup("游戏");
+        Root.UpdateLayout();
+        var deletedFixture = new TrashEntry(new Clip { Group="游戏", Name="已移除" },DateTime.UtcNow,0,null);
+        lib.Trash.Add(deletedFixture);
+        thirdClip.Star=true;
+        thirdClip.Hotkey="Ctrl+F21";
+        async Task GroupMenuAction(string groupName, int index)
+        {
+            Root.UpdateLayout();
+            var menu=ActionButton(Surface,groupName).ContextMenu!;
+            menu.Items.OfType<MenuItem>().ElementAt(index).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            await Dispatcher.InvokeAsync(()=>Root.UpdateLayout(),DispatcherPriority.Background);
+        }
+        check(ActionButton(Surface,"我的音效").ContextMenu==null,"default group protected");
+        await GroupMenuAction("游戏",0);
+        var renameBox=FindVisual<TextBox>(Overlay).Single();
+        renameBox.Text="我的音效";
+        Click(ActionButton(Overlay,"保存"));
+        check(dialog && thirdClip.Group=="游戏","reject conflicting group rename");
+        renameBox.Text="开黑";
+        Click(ActionButton(Overlay,"保存"));
+        check(groupFilter=="开黑" && thirdClip.Group=="开黑" && deletedFixture.Clip.Group=="开黑"
+            && !lib.Groups.Contains("游戏"),"rename follows selected group including trash metadata");
+        await GroupMenuAction("开黑",1);
+        Click(ActionButton(Overlay,"取消"));
+        check(lib.Groups.Contains("开黑"),"cancel group deletion");
+        await GroupMenuAction("开黑",1);
+        Click(ActionButton(Overlay,"删除分组"));
+        check(groupFilter=="我的音效" && !lib.GroupNames().Contains("开黑") && thirdClip.Group=="我的音效"
+            && deletedFixture.Clip.Group=="我的音效" && lib.Trash.Contains(deletedFixture) && thirdClip.Star
+            && thirdClip.Hotkey=="Ctrl+F21" && Filtered().Contains(thirdClip),"delete only group and rehome clips");
+        lib.Trash.Remove(deletedFixture);
         lib.Groups.AddRange(Enumerable.Range(1,16).Select(i=>"分组 "+i));
         SelectGroup("分组 16");
         Root.UpdateLayout();
