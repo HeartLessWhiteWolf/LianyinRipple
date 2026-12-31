@@ -7,7 +7,7 @@ public partial class Shell
     TextBlock? counter;
     static Border PttNote()
     {
-        var text = Txt("开启后，向麦克风发送音效或共享应用时，涟音会模拟按住发言键，全部发送结束后松开。共享期间即使应用静音也会一直开麦。仅耳机播放不会触发。切换窗口前请先停止共享，避免按键影响其他应用。", 13, Ink);
+        var text = Txt("开启后，向麦克风发送音效或共享应用时，涟音会模拟按住发言键，全部发送结束后松开。共享期间即使应用静音也会一直开麦。选择「仅自己」播放音效时不会触发。切换窗口前请先停止共享，避免按键影响其他应用。", 13, Ink);
         text.TextWrapping = TextWrapping.Wrap;
         text.LineHeight = 21;
         return Box(text, Soft, 10, 12).M(0, 4, 0, 5);
@@ -27,7 +27,9 @@ public partial class Shell
         var bar = new Grid();
         bar.Add(Txt(title, 20, Ink, true));
         bar.Add(IBtn("\uE8BB", "关闭", Dismiss).Align(HorizontalAlignment.Right));
-        var wrap = Box(Col(bar.M(0, 0, 0, 14), content), "White", 20, 24).Align(HorizontalAlignment.Center);
+        var viewport = Scroll(content);
+        viewport.MaxHeight = Math.Max(180, ActualHeight - 136);
+        var wrap = Box(Col(bar.M(0, 0, 0, 14), viewport), "White", 20, 24).Align(HorizontalAlignment.Center);
         wrap.Width = width;
         Overlay.Add(wrap);
         Appear(wrap, lib.Motion, 24);
@@ -51,22 +53,40 @@ public partial class Shell
         border.Padding = new(22, 16, 22, 12);
         return border.M(0, 0, 0, 12);
     }
-    static StackPanel Volume(double initial, Action<double> change, int width = 220)
+    static StackPanel Volume(double initial, Action<double> change, int width = 220) =>
+        Volume(initial, change, width, out _);
+    static StackPanel Volume(double initial, Action<double> change, int width, out Slider slider)
     {
-        var s = new Slider { Maximum = 1.5, Value = initial, Width = width };
+        var s = slider = new Slider { Maximum = 1.5, Value = initial, Width = width };
         var v = Txt($"{initial:P0}", 13, Accent, true);
         v.Width = 60;
         v.TextAlignment = TextAlignment.Right;
         s.ValueChanged += (_, _) => { change(s.Value); v.Text = $"{s.Value:P0}"; };
         return Row(s, v);
     }
-    Button Switch(bool state, Action<bool> change)
+    Button LiveSwitch(Func<bool> read, Action<bool> change)
+    {
+        var control = Switch(read(), change, out var sync);
+        syncLive += () => sync(read());
+        return control;
+    }
+    Button Switch(bool state, Action<bool> change) => Switch(state, change, out _);
+    Button Switch(bool state, Action<bool> change, out Action<bool> sync)
     {
         var t = new TranslateTransform(state ? 18 : 0, 0);
         var knob = Box(new Grid(), "Paper", 10).Size(18, 18).Align().M(3);
         knob.RenderTransform = t;
         var bg = Box(knob, state ? Accent : "#BCC3D9", 13).Size(42, 24);
-        var b = Btn(bg, () => { state = !state; bg.Background = B(state ? Accent : "#BCC3D9"); Animate(t, TranslateTransform.XProperty, t.X, state ? 18 : 0, lib.Motion ? 180 : 1); change(state); Save(); });
+        void Set(bool value)
+        {
+            if (state == value)
+                return;
+            state = value;
+            bg.Background = B(state ? Accent : "#BCC3D9");
+            Animate(t, TranslateTransform.XProperty, t.X, state ? 18 : 0, lib.Motion ? 180 : 1);
+        }
+        sync = Set;
+        var b = Btn(bg, () => { Set(!state); change(state); Save(); });
         b.Padding = new(0);
         return b;
     }
@@ -82,27 +102,33 @@ public partial class Shell
         var hero = GridOf([-1, 0]);
         ribbon = hero.Add(new Ribbon());
         Grid.SetColumnSpan(ribbon, 2);
-        bool live = audio.Selected != 0;
-        var tag = Row(Box(new Grid(), live ? "#7AF5D7" : "#BDBEFF", 5).Size(7, 7).M(0, 0, 8), Txt(live ? "正在共享   ·   PID " + audio.Selected : "仅采集所选应用及其子进程", 12, "#F0EFFF", true));
-        var heading = Txt(live ? targetName : "和队友分享应用声音", 23, "White", true).M(0, 6, 0, 12);
-        heading.MaxWidth = 430;
-        heading.HorizontalAlignment = HorizontalAlignment.Left;
-        var choice = Btn(Row(Icon("\uE8B5", 15, Accent).M(0, 0, 8), Txt(live ? "更换应用" : "选择应用", 13, Accent, true)), ChooseApp, "White");
-        choice.Background = Brushes.White;
-        ((TextBlock)((StackPanel)choice.Content).Children[0]).Foreground = B(Theme.Current.Button);
-        ((TextBlock)((StackPanel)choice.Content).Children[1]).Foreground = B(Theme.Current.Button);
-        choice.Padding = new(14, 7, 14, 7);
-        choice.Height = 35;
-        var actions = Row(choice);
-        if (live)
+        var detail = hero.Add(new Border().Align(HorizontalAlignment.Stretch).M(26));
+        void SyncBanner()
         {
-            var stop = Btn(Row(Icon("\uE71A", 14, "White").M(0, 0, 8), Txt("停止共享", 13, "White", true)), StopShare, "#33FFFFFF");
-            stop.Padding = new(14, 7, 14, 7);
-            stop.Height = 35;
-            actions.Add(stop.M(10));
+            bool live = audio.Selected != 0;
+            var tag = Row(Box(new Grid(), live ? "#7AF5D7" : "#BDBEFF", 5).Size(7, 7).M(0, 0, 8), Txt(live ? "正在共享   ·   PID " + audio.Selected : "仅采集所选应用及其子进程", 12, "#F0EFFF", true));
+            var heading = Txt(live ? targetName : "和队友分享应用声音", 23, "White", true).M(0, 6, 0, 12);
+            heading.MaxWidth = 430;
+            heading.HorizontalAlignment = HorizontalAlignment.Left;
+            var choice = Btn(Row(Icon("\uE8B5", 15, Accent).M(0, 0, 8), Txt(live ? "更换应用" : "选择应用", 13, Accent, true)), ChooseApp, "White");
+            choice.Background = Brushes.White;
+            ((TextBlock)((StackPanel)choice.Content).Children[0]).Foreground = B(Theme.Current.Button);
+            ((TextBlock)((StackPanel)choice.Content).Children[1]).Foreground = B(Theme.Current.Button);
+            choice.Padding = new(14, 7, 14, 7);
+            choice.Height = 35;
+            var actions = Row(choice);
+            if (live)
+            {
+                var stop = Btn(Row(Icon("\uE71A", 14, "White").M(0, 0, 8), Txt("停止共享", 13, "White", true)), StopShare, "#33FFFFFF");
+                stop.Padding = new(14, 7, 14, 7);
+                stop.Height = 35;
+                actions.Add(stop.M(10));
+            }
+            detail.Child = Col(tag, heading, actions);
         }
+        SyncBanner();
+        syncShare += SyncBanner;
         hero.Height = 160;
-        hero.Add(Col(tag, heading, actions).Align(HorizontalAlignment.Stretch).M(26));
         hero.Add(BannerControls().Align(HorizontalAlignment.Right).M(10, 0, 22), 1);
         return hero.M(0, 0, 0, 12);
     }
@@ -113,12 +139,12 @@ public partial class Shell
           SelectRow("音效发送", "队友听到的音效音量", Volume(lib.Send, v => { lib.Send = (float)v; Save(); })),
           SelectRow("耳机监听", "你自己听到的音效音量", Volume(lib.Monitor, v => { lib.Monitor = (float)v; Save(); }))),
          Section("麦克风", SelectRow(micName, "在游戏或语音应用中选择同一输入设备", Pill("设备设置", () => Go(Screen.Settings))),
-          SelectRow("发送时屏蔽人声", "共享期间即使应用静音，也会屏蔽你的麦克风", Switch(lib.Block, v => lib.Block = v))));
+          BlockRows()));
     }
-    record AppItem(int Id, string Name, string Title, bool Sound);
+    record AppItem(int Id, string Name, string Title, bool Sound, float Peak = 0);
     static List<AppItem> EnumerateApps()
     {
-        var ids = new HashSet<int>();
+        var ids = new Dictionary<int, float>();
         var list = new List<AppItem>();
         using var e = new MMDeviceEnumerator();
         foreach (var d in e.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active))
@@ -130,7 +156,10 @@ public partial class Shell
                     {
                         using var s = sessions[i];
                         if (s.State == AudioSessionState.AudioSessionStateActive)
-                            ids.Add((int)s.GetProcessID);
+                        {
+                            int pid = (int)s.GetProcessID;
+                            ids[pid] = Math.Max(ids.GetValueOrDefault(pid), s.AudioMeterInformation.MasterPeakValue);
+                        }
                     }
                 }
                 catch (COMException) { }
@@ -140,7 +169,7 @@ public partial class Shell
                 {
                     if (p.Id < 5 || p.Id == Environment.ProcessId || p.SessionId == 0)
                         continue;
-                    list.Add(new(p.Id, p.ProcessName, p.MainWindowTitle, ids.Contains(p.Id)));
+                    list.Add(new(p.Id, p.ProcessName, p.MainWindowTitle, ids.ContainsKey(p.Id), ids.GetValueOrDefault(p.Id)));
                 }
                 catch { }
         return list.OrderByDescending(x => x.Sound).ThenByDescending(x => x.Title != "").ThenBy(x => x.Name).ToList();
@@ -168,22 +197,74 @@ public partial class Shell
         catch (Exception ex) { hint.Text = ex.Message; return; }
         if (!dialog)
             return;
+        items = items.OrderByDescending(x => lib.Favorites.Contains(x.Name)).ThenByDescending(x => x.Name == lib.LastApp).ThenByDescending(x => x.Peak).ThenByDescending(x => x.Sound).ToList();
         int limit = 35;
+        var expanded = new HashSet<string>();
         void ShowList()
         {
             list.Children.Clear();
             var q = input.Text.Trim();
             var selected = items.Where(x => (x.Name + " " + x.Title + " " + x.Id + (x.Name.StartsWith("cloudmusic", StringComparison.OrdinalIgnoreCase) ? " 网易云音乐" : "")).Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
-            hint.Text = $"{selected.Count} 个进程   ·   活跃音频优先";
+            hint.Text = $"{selected.Count} 个进程   ·   收藏、上次共享、当前电平优先   ·   点击数量展开";
+            var counts = selected.GroupBy(x => x.Name).ToDictionary(g => g.Key, g => g.Count());
+            selected = selected.Where(x => expanded.Contains(x.Name) || selected.Find(y => y.Name == x.Name) == x).ToList();
             foreach (var it in selected.Take(limit))
             {
                 var line = GridOf([42, -1, 86]);
-                line.Add(Box(Icon(it.Sound ? "\uE995" : "\uECAA", 16, it.Sound ? Accent : Sub), it.Sound ? Soft : "#F4F6FA", 10).Size(32, 32).Align());
-                line.Add(Col(Txt(it.Name, 14, Ink, true), Txt(it.Title == "" ? "后台进程" : it.Title, 12, Sub)).Align(HorizontalAlignment.Stretch), 1);
+                var row = GridOf([-1, 52, 38]);
+                if (counts[it.Name] > 1)
+                    row.Add(Btn(Txt(expanded.Contains(it.Name) ? "−" : "×" + counts[it.Name], 12, Accent), () =>
+                    {
+                        if (!expanded.Add(it.Name))
+                            expanded.Remove(it.Name);
+                        ShowList();
+                    }), 1);
+                row.Add(IBtn(lib.Favorites.Contains(it.Name) ? "\uE735" : "\uE734", "收藏应用", () =>
+                {
+                    if (!lib.Favorites.Remove(it.Name))
+                        lib.Favorites.Add(it.Name);
+                    Save();
+                    ShowList();
+                }), 2);
+                ImageSource? art = null;
+                try
+                {
+                    using var proc = Process.GetProcessById(it.Id);
+                    if (proc.MainModule?.FileName is string path && !path.StartsWith(@"\\"))
+                    {
+                        using var ico = System.Drawing.Icon.ExtractAssociatedIcon(path);
+                        if (ico != null)
+                            art = System.Windows.Interop.Imaging.CreateBitmapSourceFromHIcon(ico.Handle, Int32Rect.Empty, BitmapSizeOptions.FromWidthAndHeight(24, 24));
+                    }
+                }
+                catch { }
+                if (art != null)
+                    line.Add(new Image { Source = art, Width = 24, Height = 24 });
+                else
+                    line.Add(Box(Icon(it.Sound ? "\uE995" : "\uECAA", 16, it.Sound ? Accent : Sub), it.Sound ? Soft : "#F4F6FA", 10).Size(32, 32).Align());
+                line.Add(Col(Txt(it.Name + (lib.LastApp == it.Name ? "  ·  上次共享" : ""), 14, Ink, true), Txt(it.Title == "" ? "后台进程" : it.Title, 12, Sub)).Align(HorizontalAlignment.Stretch), 1);
                 line.Add(Txt("PID " + it.Id, 12, it.Sound ? Accent : Sub).Align(HorizontalAlignment.Right), 2);
-                var btn = Btn(line, () => { Dismiss(); targetName = it.Name; audio.Share(it.Id); RefreshMeter(); observedPid = it.Id; Go(page); Info("已开始共享 · " + it.Name); });
+                var btn = Btn(line, () =>
+                {
+                    try
+                    {
+                        using var current = Process.GetProcessById(it.Id);
+                        if (current.ProcessName != it.Name)
+                            throw new InvalidOperationException();
+                    }
+                    catch { Info("进程已退出，请刷新"); return; }
+                    Dismiss();
+                    targetName = lib.LastApp = it.Name;
+                    lib.App = Math.Clamp(lib.AppLevels.GetValueOrDefault(it.Name, lib.App), 0, 1.5f);
+                    Save();
+                    audio.Share(it.Id);
+                    RefreshMeter();
+                    ShareChanged();
+                    Info("已开始共享 · " + it.Name);
+                });
                 btn.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-                list.Add(btn);
+                row.Add(btn);
+                list.Add(row);
             }
             if (selected.Count > limit)
                 list.Add(Pill("显示更多", () => { limit += 45; ShowList(); }));
@@ -200,7 +281,7 @@ public partial class Shell
         var mic = new ComboBox { ItemsSource = capture, SelectedItem = current ?? capture.FirstOrDefault(), IsEnabled = id == "", Width = 285 };
         playback.Insert(0, new("", "跟随系统默认输出"));
         var output = new ComboBox { ItemsSource = playback, SelectedItem = playback.Find(d => d.Id == lib.Output) ?? playback[0], Width = 285 };
-        output.SelectionChanged += (_, _) => { if (output.SelectedItem is Device d) { lib.Output = d.Id; Save(); } };
+        output.SelectionChanged += (_, _) => { if (output.SelectedItem is Device d) { StopReturn(); lib.Output = d.Id; Save(); } };
         var action = Pill(id == "" ? "安装扩展" : "卸载扩展", () =>
         {
             if (id == "" && mic.SelectedItem == null)
@@ -265,16 +346,18 @@ public partial class Shell
         }
         var panic = SystemKey(true);
         var ptt = SystemKey(false);
-        return Page("偏好设置", AppearancePanel(), Section("声音设备", SelectRow("发送麦克风", "音效和应用声音将混入此设备", mic),
+        return Page("偏好设置", AppearancePanel(), Section("声音设备", SelectRow("配置向导", "检查麦克风、扩展和耳机", Pill("立即自检", CheckPanel)), SelectRow("发送麦克风", "音效和应用声音将混入此设备", mic),
          SelectRow("Ripple Mic", id == "" ? "安装后可向麦克风发送声音" : "已安装 · 保留设备原有端点效果", action),
          SelectRow("监听设备", "切换时保持应用共享，设备不可用时回退到系统默认输出", output)),
-         Section("播放与快捷键", SelectRow("再次点击暂停或继续", "关闭后，重复点击同一条音效会从头播放。热键始终从头播放。", Switch(lib.ClickPause, v => lib.ClickPause = v)), SelectRow("发送音量均衡", "仅调节发给队友的音效响度，耳机保留原始动态", Switch(lib.Normalize, v => lib.Normalize = v)),
+         Section("播放与快捷键", SelectRow("动作快捷键", "设置静音、变声和播放控制", Pill("管理", ActionPanel)), SelectRow("再次点击暂停或继续", "关闭后，重复点击同一条音效会从头播放。热键始终从头播放。", Switch(lib.ClickPause, v => lib.ClickPause = v)), SelectRow("发送音量均衡", "仅调节发给队友的音效响度，耳机保留原始动态", Switch(lib.Normalize, v => lib.Normalize = v)),
           SelectRow("全部停止", "全局快捷键，按退格键清除", panic),
           SelectRow("自动按住游戏发言键", "例如游戏按 T 说话，就在这里按 T。按退格清除。", ptt),
           PttNote()),
+         Section("数据与诊断", SelectRow("完整备份", "包含音频、封面、热键、规则、音色和设置；可在另一台电脑恢复", Row(Pill("导出", ExportBackup), Pill("恢复", ImportBackup).M(8))),
+          SelectRow("脱敏诊断", "只保存状态与数量，不包含文件名、路径、设备 ID 或口令", Pill("导出摘要", ExportDiagnostic))),
          Section("桌面体验", SelectRow("界面动效", "页面转场、波形与悬停动画", Switch(lib.Motion, v => lib.Motion = v)),
           SelectRow("关闭后留在托盘", "右键托盘图标可完全退出", Switch(lib.Tray, v => lib.Tray = v)),
-          SelectRow("本地数据", "Ripple 1.4   ·   作者 HeartLessWhiteWolf\n导入副本保存在 Sounds 文件夹", Pill("打开目录", () => { Directory.CreateDirectory(Library.Root); Process.Start(new ProcessStartInfo("explorer.exe", Library.Root) { UseShellExecute = true }); }))));
+          SelectRow("本地数据", "Ripple 1.6   ·   作者 HeartLessWhiteWolf\n导入副本保存在 Sounds 文件夹", Pill("打开目录", () => { Directory.CreateDirectory(Library.Root); Process.Start(new ProcessStartInfo("explorer.exe", Library.Root) { UseShellExecute = true }); }))));
     }
     [DllImport("user32", SetLastError = true)] static extern bool RegisterHotKey(IntPtr h, int id, uint mods, uint key);
     [DllImport("user32")] static extern bool UnregisterHotKey(IntPtr h, int id);
@@ -322,10 +405,21 @@ public partial class Shell
                 Info("快捷键被占用或无效 · " + hotkey);
         }
         Bind(1, lib.Panic, StopAll);
-        int n = 100;
-        foreach (var c in lib.Clips)
-            Bind(n++, c.Hotkey, () => Play(c));
+        int actionId = 2;
+        if (!suspended)
+        foreach (var pair in Commands())
+        {
+            if (lib.Actions.TryGetValue(pair.Key, out var k) && k != null)
+                Bind(actionId++, k.Key, () => ActionPress(pair.Key, k, pair.Value));
+        }
+        if (lib.ClipHotkeys)
+        {
+            int n = 100;
+            foreach (var c in lib.Clips)
+                Bind(n++, c.Hotkey, () => Play(c));
+        }
         audio.PttKey = VKey(lib.Ptt);
+        syncHotkeys?.Invoke();
     }
     TextBox HotkeyBox(string value, bool single = false)
     {
@@ -499,7 +593,7 @@ public partial class Shell
         if (pick.ShowDialog(this) == true)
             Import(pick.FileNames);
     }
-    void LibraryMenu() => Menu(("导入文件夹", () =>
+    void LibraryMenu() => Menu(("批量整理与播放", Organize), ("导入文件夹", () =>
     {
         var pick = new OpenFolderDialog();
         if (pick.ShowDialog(this) == true)

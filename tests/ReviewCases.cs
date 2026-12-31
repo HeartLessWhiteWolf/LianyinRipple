@@ -43,6 +43,58 @@ public partial class Shell
         prefs.App = .45f;
         await final;
         check(failed == null && Library.Load(json).App == .81f, "ordered immutable save snapshots and exit flush");
+        string coverFile = Path.Combine(temp, "backup-cover.png");
+        File.WriteAllBytes(coverFile, [1, 2, 3, 4]);
+        var kept = song.Copy();
+        kept.Cover = coverFile;
+        kept.Notes = "备份备注";
+        var discarded = stereo.Copy();
+        var portable = new Library
+        {
+            Clips = [kept], Trash = [new TrashEntry(discarded, DateTime.UtcNow, 0, null)],
+            App = .37f, Panic = "Ctrl+Alt+F8"
+        };
+        string package = Path.Combine(temp, "complete.ripple.zip");
+        LibraryBackup.Create(portable, package);
+        string otherRoot = Path.Combine(temp, "other-computer");
+        var fromBackup = LibraryBackup.Restore(package, otherRoot);
+        check(fromBackup.App == .37f && fromBackup.Panic == portable.Panic && fromBackup.Clips[0].Notes == "备份备注" &&
+            File.ReadAllBytes(fromBackup.Clips[0].File).SequenceEqual(File.ReadAllBytes(song.File)) &&
+            File.ReadAllBytes(fromBackup.Clips[0].Cover!).SequenceEqual(File.ReadAllBytes(coverFile)) &&
+            File.Exists(fromBackup.Trash[0].Clip.File) && fromBackup.Trash[0].Original == fromBackup.Trash[0].Clip.Owned &&
+            !fromBackup.Clips[0].File.StartsWith(Path.GetDirectoryName(song.File)!, StringComparison.OrdinalIgnoreCase),
+            "portable backup restores configuration, active and trash audio, cover and ownership in another root");
+        string incomplete = Path.Combine(temp, "incomplete.ripple.zip");
+        using (var source = System.IO.Compression.ZipFile.OpenRead(package))
+        using (var broken = System.IO.Compression.ZipFile.Open(incomplete, System.IO.Compression.ZipArchiveMode.Create))
+        using (var src = source.GetEntry("library.json")!.Open())
+        using (var dst = broken.CreateEntry("library.json").Open()) src.CopyTo(dst);
+        bool rejected = false;
+        try { LibraryBackup.Restore(incomplete, Path.Combine(temp, "rejected")); }
+        catch (InvalidDataException) { rejected = true; }
+        check(rejected && !Directory.Exists(Path.Combine(temp, "rejected")), "incomplete backup rejected before writing files");
+        string unsafeArchive = Path.Combine(temp, "unsafe.ripple.zip");
+        using (var source = System.IO.Compression.ZipFile.OpenRead(package))
+        using (var broken = System.IO.Compression.ZipFile.Open(unsafeArchive, System.IO.Compression.ZipArchiveMode.Create))
+        {
+            using var reader = new StreamReader(source.GetEntry("library.json")!.Open());
+            string oldName = source.Entries.First(e => e.FullName.StartsWith("audio/")).FullName;
+            using var writer = new StreamWriter(broken.CreateEntry("library.json").Open());
+            writer.Write(reader.ReadToEnd().Replace(oldName, "audio/../escape.wav"));
+        }
+        rejected = false;
+        try { LibraryBackup.Restore(unsafeArchive, Path.Combine(temp, "unsafe-root")); }
+        catch (InvalidDataException) { rejected = true; }
+        check(rejected && !Directory.Exists(Path.Combine(temp, "unsafe-root")), "backup traversal path rejected before extraction");
+        using (var probe = new Engine(portable) { Error = "private C:\\secret\\device" })
+        {
+            portable.Output = "private C:\\secret\\device";
+            portable.Rules = new();
+            var report = DiagnosticReport.Create(portable, probe);
+            check(report.Contains("clipCount") && report.Contains("outputIsDefault") &&
+                !report.Contains("secret") && !report.Contains(kept.Name) && !report.Contains(portable.Panic) &&
+                !report.Contains(kept.Notes), "diagnostic report contains status but excludes names, paths and shortcuts");
+        }
         string bad = Path.Combine(temp, "badcolor.json");
         string fresh = Path.Combine(temp, "fresh-audio.wav");
         File.Copy(stereo.File, fresh);

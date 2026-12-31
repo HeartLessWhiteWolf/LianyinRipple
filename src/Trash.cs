@@ -78,6 +78,7 @@ public partial class Shell
         if (editing == c)
             editing = null;
         lib.Clips.RemoveAt(index);
+        RefreshClipRules(c);
         lib.Trash.Insert(0, item);
         trashPage = 0;
         if (last == c)
@@ -123,101 +124,117 @@ public partial class Shell
         }
         var key = c.Hotkey;
         lib.Clips.Insert(Math.Clamp(item.Index, 0, lib.Clips.Count), Recover(item));
+        RefreshClipRules(c);
         last ??= c;
         RegisterKeys();
-        Go(Screen.Trash);
+        if (syncTrash != null)
+        {
+            syncTrash();
+            UpdatePlayer();
+        }
+        else
+            Go(Screen.Trash);
         Info(key == c.Hotkey ? "已还原到音效库" : "已还原，原热键已被占用，请重新设置");
         SaveNow();
     }
     UIElement TrashView()
     {
         var view = GridOf(null, [60, 46, -1]);
-        int count = lib.Trash.Count, pages = Math.Max(1, (count + ChunkSize - 1) / ChunkSize);
-        trashPage = Math.Clamp(trashPage, 0, pages - 1);
-        var tools = Row(Txt($"{count} 条音效", 13, Sub));
-        if (pages > 1)
-            tools.Add(Row(IBtn("\uE76B", "上一页", () => { trashPage--; Go(Screen.Trash); }), Txt($"{trashPage + 1} / {pages}", 12, Sub), IBtn("\uE76C", "下一页", () => { trashPage++; Go(Screen.Trash); })).M(8));
-        view.Add(Header("垃圾箱", tools));
-        if (count == 0)
+        var scroller = Scroll(new Grid());
+        void Render()
         {
-            var emptyState = Col(Box(Icon("\uE74D", 26, Accent), Soft, 18).Size(58, 58).Align(HorizontalAlignment.Center),
-             Txt("垃圾箱是空的", 18, Ink, true).Align(HorizontalAlignment.Center).M(0, 13, 0, 6),
-             Txt("从音效库移除的音效会出现在这里", 13, Sub),
-             Pill("返回音效库", OpenLibrary).Align(HorizontalAlignment.Center).M(0, 18));
-            var panel = Box(emptyState.Align(HorizontalAlignment.Center), "White", 16, 0, true);
-            Grid.SetRowSpan(panel, 2);
-            view.Add(panel, 0, 1);
-            return view;
-        }
-        var rows = Col();
-        var visible = new List<(TrashEntry item, TextBlock icon, Border card)>();
-        var checkAll = Icon("", 16, Accent);
-        var selectText = Txt("", 13, Ink, true);
-        var selected = Txt("", 12, Sub).M(12);
-        var remove = DangerButton("批量删除", () => AskDelete(lib.Trash.Where(trashSelection.Contains).ToArray()));
-        var all = Btn(Row(checkAll, selectText.M(8)), () =>
-        {
-            if (trashSelection.Count == count)
-                trashSelection.Clear();
-            else
-                trashSelection.UnionWith(lib.Trash);
-            RefreshSelection();
-        }, Soft, "选择所有页面的音效");
-        all.Height = 36;
-        all.Padding = new(12, 6, 12, 6);
-        tools.Add(remove.M(12));
-        view.Add(Row(all, selected, Txt("仅删除 Ripple 保存的文件，导入源文件不受影响。", 12, Sub).M(20)).M(0, 0, 0, 10), 0, 1);
-        void RefreshSelection()
-        {
-            bool full = trashSelection.Count == count;
-            checkAll.Text = full ? "\uE73D" : trashSelection.Count == 0 ? "\uE739" : "\uE73C";
-            selectText.Text = full ? "取消全选" : "全选";
-            selected.Text = $"已选 {trashSelection.Count} / {count}";
-            remove.IsEnabled = trashSelection.Count > 0;
-            remove.Opacity = remove.IsEnabled ? 1 : .48;
-            foreach (var (item, icon, card) in visible)
+            view.Children.Clear();
+            int count = lib.Trash.Count, pages = Math.Max(1, (count + ChunkSize - 1) / ChunkSize);
+            trashPage = Math.Clamp(trashPage, 0, pages - 1);
+            var tools = Row(Txt($"{count} 条音效", 13, Sub));
+            if (pages > 1)
+                tools.Add(Row(IBtn("\uE76B", "上一页", () => { trashPage--; Render(); scroller.ScrollToTop(); }), Txt($"{trashPage + 1} / {pages}", 12, Sub), IBtn("\uE76C", "下一页", () => { trashPage++; Render(); scroller.ScrollToTop(); })).M(8));
+            view.Add(Header("垃圾箱", tools));
+            if (count == 0)
             {
-                bool on = trashSelection.Contains(item);
-                icon.Text = on ? "\uE73D" : "\uE739";
-                icon.Foreground = B(on ? Accent : Sub);
-                card.BorderBrush = B(on ? Accent : Line);
-                card.Background = B(on ? "#F8F8FF" : "White");
+                var emptyState = Col(Box(Icon("\uE74D", 26, Accent), Soft, 18).Size(58, 58).Align(HorizontalAlignment.Center),
+                 Txt("垃圾箱是空的", 18, Ink, true).Align(HorizontalAlignment.Center).M(0, 13, 0, 6),
+                 Txt("从音效库移除的音效会出现在这里", 13, Sub),
+                 Pill("返回音效库", OpenLibrary).Align(HorizontalAlignment.Center).M(0, 18));
+                var panel = Box(emptyState.Align(HorizontalAlignment.Center), "White", 16, 0, true);
+                Grid.SetRowSpan(panel, 2);
+                view.Add(panel, 0, 1);
+                scroller.Content = null;
+                return;
             }
-        }
-        foreach (var item in lib.Trash.Skip(trashPage * ChunkSize).Take(ChunkSize))
-        {
-            var c = item.Clip;
-            var line = GridOf([40, 54, -1, 0]);
-            void Select()
+            var rows = Col();
+            var visible = new List<(TrashEntry item, TextBlock icon, Border card)>();
+            var checkAll = Icon("", 16, Accent);
+            var selectText = Txt("", 13, Ink, true);
+            var selected = Txt("", 12, Sub).M(12);
+            var remove = DangerButton("批量删除", () => AskDelete(lib.Trash.Where(trashSelection.Contains).ToArray()));
+            var all = Btn(Row(checkAll, selectText.M(8)), () =>
             {
-                if (!trashSelection.Add(item))
-                    trashSelection.Remove(item);
+                if (trashSelection.Count == count)
+                    trashSelection.Clear();
+                else
+                    trashSelection.UnionWith(lib.Trash);
                 RefreshSelection();
+            }, Soft, "选择所有页面的音效");
+            all.Height = 36;
+            all.Padding = new(12, 6, 12, 6);
+            tools.Add(remove.M(12));
+            view.Add(Row(all, selected, Txt("仅删除 Ripple 保存的文件，导入源文件不受影响。", 12, Sub).M(20)).M(0, 0, 0, 10), 0, 1);
+            void RefreshSelection()
+            {
+                bool full = trashSelection.Count == count;
+                checkAll.Text = full ? "\uE73D" : trashSelection.Count == 0 ? "\uE739" : "\uE73C";
+                selectText.Text = full ? "取消全选" : "全选";
+                selected.Text = $"已选 {trashSelection.Count} / {count}";
+                remove.IsEnabled = trashSelection.Count > 0;
+                remove.Opacity = remove.IsEnabled ? 1 : .48;
+                foreach (var (item, icon, card) in visible)
+                {
+                    bool on = trashSelection.Contains(item);
+                    icon.Text = on ? "\uE73D" : "\uE739";
+                    icon.Foreground = B(on ? Accent : Sub);
+                    card.BorderBrush = B(on ? Accent : Line);
+                    card.Background = B(on ? "#F8F8FF" : "White");
+                }
             }
-            var check = Icon("", 17, Sub);
-            var box = Btn(check, Select, "Transparent", "选择 " + c.Name).Size(32, 34);
-            box.Padding = new(0);
-            line.Add(box.Align());
-            UIElement art = HasCover(c) ? new Border { Width = 40, Height = 40, CornerRadius = new(11), Background = new ImageBrush(CoverImage(c.Cover)!) { Stretch = Stretch.UniformToFill }, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
-             : Box(Icon(SymbolOf(c).Glyph, 18, ClipColor(c)), ClipBackdrop(c), 11).Size(40, 40).Align();
-            line.Add(art, 1);
-            var kind = !Managed(c) ? "外部引用" : c.ImportedFrom == null ? "本地创作" : "Ripple 副本";
-            var size = item.Original?.Length ?? 0;
-            var readable = size == 0 ? "" : size < 1048576 ? $"   ·   {size / 1024d:0.#} KB" : $"   ·   {size / 1048576d:0.##} MB";
-            var path = Txt($"{kind}   ·   {Path.GetExtension(c.File).TrimStart('.').ToUpperInvariant()}{readable}", 12, Sub);
-            path.ToolTip = c.File;
-            var details = Col(Txt(c.Name, 15, Ink, true), path.M(0, 4, 0, 4), Txt($"{item.RemovedUtc.ToLocalTime():yyyy/MM/dd  HH:mm} 移入   ·   {c.Group}", 12, Sub)).M(0, 0, 14);
-            details.Cursor = Cursors.Hand;
-            details.Background = Brushes.Transparent;
-            details.MouseLeftButtonUp += (_, e) => { Select(); e.Handled = true; };
-            line.Add(details, 2);
-            line.Add(Row(Pill("还原", () => RestoreClip(item), false, "\uE7A7"), DangerButton("永久删除", () => AskDelete(item)).M(8)), 3);
-            var card = Box(line, "White", 15, 16, true).M(0, 0, 0, 10);
-            visible.Add((item, check, card));
-            rows.Add(card);
+            foreach (var item in lib.Trash.Skip(trashPage * ChunkSize).Take(ChunkSize))
+            {
+                var c = item.Clip;
+                var line = GridOf([40, 54, -1, 0]);
+                void Select()
+                {
+                    if (!trashSelection.Add(item))
+                        trashSelection.Remove(item);
+                    RefreshSelection();
+                }
+                var check = Icon("", 17, Sub);
+                var box = Btn(check, Select, "Transparent", "选择 " + c.Name).Size(32, 34);
+                box.Padding = new(0);
+                line.Add(box.Align());
+                UIElement art = HasCover(c) ? new Border { Width = 40, Height = 40, CornerRadius = new(11), Background = new ImageBrush(CoverImage(c.Cover)!) { Stretch = Stretch.UniformToFill }, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
+                 : Box(Icon(SymbolOf(c).Glyph, 18, ClipColor(c)), ClipBackdrop(c), 11).Size(40, 40).Align();
+                line.Add(art, 1);
+                var kind = !Managed(c) ? "外部引用" : c.ImportedFrom == null ? "本地创作" : "Ripple 副本";
+                var size = item.Original?.Length ?? 0;
+                var readable = size == 0 ? "" : size < 1048576 ? $"   ·   {size / 1024d:0.#} KB" : $"   ·   {size / 1048576d:0.##} MB";
+                var path = Txt($"{kind}   ·   {Path.GetExtension(c.File).TrimStart('.').ToUpperInvariant()}{readable}", 12, Sub);
+                path.ToolTip = c.File;
+                var details = Col(Txt(c.Name, 15, Ink, true), path.M(0, 4, 0, 4), Txt($"{item.RemovedUtc.ToLocalTime():yyyy/MM/dd  HH:mm} 移入   ·   {c.Group}", 12, Sub)).M(0, 0, 14);
+                details.Cursor = Cursors.Hand;
+                details.Background = Brushes.Transparent;
+                details.MouseLeftButtonUp += (_, e) => { Select(); e.Handled = true; };
+                line.Add(details, 2);
+                line.Add(Row(Pill("还原", () => RestoreClip(item), false, "\uE7A7"), DangerButton("永久删除", () => AskDelete(item)).M(8)), 3);
+                var card = Box(line, "White", 15, 16, true).M(0, 0, 0, 10);
+                visible.Add((item, check, card));
+                rows.Add(card);
+            }
+            RefreshSelection();
+            scroller.Content = rows;
+            view.Add(scroller, 0, 2);
         }
-        RefreshSelection();
-        view.Add(Scroll(rows), 0, 2);
+        syncTrash = Render;
+        Render();
         return view;
     }
     static Button DangerButton(string label, Action action)
@@ -282,7 +299,13 @@ public partial class Shell
         trashSelection.ExceptWith(done);
         foreach (var item in done)
             ReleaseCover(item.Clip.Cover);
-        Go(Screen.Trash);
+        if (syncTrash != null)
+        {
+            syncTrash();
+            UpdatePlayer();
+        }
+        else
+            Go(Screen.Trash);
         Info($"已删除 {deleted} 个 Ripple 文件" + (done.Count > deleted ? $" · 清除 {done.Count - deleted} 条记录" : "") + (failed > 0 ? $" · {failed} 项未能删除，已保留" : ""));
         SaveNow();
     }

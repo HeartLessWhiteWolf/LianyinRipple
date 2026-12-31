@@ -2,9 +2,9 @@ namespace Ripple;
 
 public partial class Shell
 {
-    public async Task Verify(string dir)
+    public async Task Verify(string dir, bool panelsOnly = false)
     {
-        string log = Path.Combine(dir, "ui.log");
+        string log = Path.Combine(dir, panelsOnly ? "panels.log" : "ui.log");
         File.WriteAllText(log, "");
         void Log(string m) => File.AppendAllText(log, m + "\n");
         void Require(bool ok, string name)
@@ -31,7 +31,13 @@ public partial class Shell
         {
             lib.Appearance = "浅色";
             Restyle();
-            Require(page == Screen.Dashboard && dashboardTitle != null && lib.Clips.Count == 0, "default tab is dashboard on a clean install");
+            if (panelsOnly)
+            {
+                await PanelCases(temp, Require, Snap);
+                Log("PASS ALL");
+                return;
+            }
+            Require(page == Screen.Dashboard && dashboardOutput != null && lib.Clips.Count == 0, "default tab is dashboard on a clean install");
             await Snap("dashboard-empty");
             Go(Screen.Library);
             await Snap("library");
@@ -574,10 +580,23 @@ public partial class Shell
             Require(Math.Abs(l440 - .010) < .002, "headphone monitor keeps original dynamics without normalization");
             Require(sendRms > .0085, "microphone send is normalized independently");
             await ReviewCases(temp, song, stereoClip, Require, Log);
+            lib.Appearance = "浅色";
+            Restyle();
+            await VoiceCases(temp, Require, Snap);
+            await PanelCases(temp, Require, Snap);
             Log("PASS ALL");
         }
         catch (Exception e) { Log(e.ToString()); Application.Current.Shutdown(1); }
-        finally { if (IsLoaded) Close(); Directory.Delete(temp, true); }
+        finally
+        {
+            if (IsLoaded) Close();
+            // Cancelled preview workers release their file handles off the UI thread.
+            for (int retry = 0; ; retry++)
+            {
+                try { Directory.Delete(temp, true); break; }
+                catch (IOException) when (retry < 20) { Thread.Sleep(50); }
+            }
+        }
     }
     static IEnumerable<T> FindVisual<T>(DependencyObject root) where T : DependencyObject
     {

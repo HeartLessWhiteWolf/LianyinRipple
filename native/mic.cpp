@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <new>
+#include "voice.h"
 #include <strsafe.h>
 static HMODULE module;
 static LONG objects;
@@ -14,11 +15,14 @@ static const GUID ieee={3,0,0x10,{0x80,0,0,0xaa,0,0x38,0x9b,0x71}};
 struct Bus {
  volatile LONG64 head,stamp;
  volatile LONG epoch,block;
- int reserved[10];
+ volatile LONG64 voice;
+ volatile LONG64 extra;
+ int reserved[6];
  volatile float data[65536];
 };
 static_assert(offsetof(Bus,data)==64);
 struct Reader {
+ VoiceDsp dsp;
  double pos=-1; LONG epoch=0;
  bool mix(const Bus* b,const float* in,float* out,UINT frames,UINT channels,double rate,bool silent,LONG64 now){
   const LONG64 end=b?b->head:0, stamp=b?b->stamp:0;
@@ -27,6 +31,7 @@ struct Reader {
   double step=48000./rate;
   if(active){
    LONG generation=b->epoch;
+   if(epoch!=generation || pos<0)dsp.reset();
    if(epoch!=generation||pos<0||pos>end+8||end-pos>6000){pos=double(std::max(0LL,end-1920));epoch=generation;}
    // Compensate slow clock drift, leave ordinary packet jitter untouched.
    if(end-pos>3400)step*=1.002;
@@ -34,10 +39,12 @@ struct Reader {
    block=b->block!=0;
   } else pos=-1;
   if(!active){
+   dsp.reset();
    if(silent)memset(out,0,sizeof(float)*frames*channels);
    else if(out!=in)memcpy(out,in,sizeof(float)*frames*channels);
    return !silent;
   }
+  bool change=dsp.configure(block?0:b->voice,rate,b->extra);
   for(UINT f=0;f<frames;f++){
    float v=0;
    if(pos<end){
@@ -46,9 +53,14 @@ struct Reader {
     v=a+float(pos-index)*(z-a);pos+=step;
     if(!std::isfinite(v))v=0;
    }
+   if(change){
+    float x=0;
+    if(!silent)for(UINT c=0;c<channels;c++)x+=in[f*channels+c];
+    v+=dsp.process(x/channels);
+   }
    for(UINT c=0;c<channels;c++){
     auto n=f*channels+c;
-    out[n]=std::clamp((silent||block?0.f:in[n])+v,-1.f,1.f);
+    out[n]=std::clamp((silent||block||change?0.f:in[n])+v,-1.f,1.f);
    }
   }
   return true;
@@ -112,7 +124,7 @@ public:
   if(ni!=1||no!=1||!i||!o||!*i||!*o)return E_INVALIDARG;
   UNCOMPRESSEDAUDIOFORMAT f{},g{};
   if(!fmt((*i)->pFormat,f)||!fmt((*o)->pFormat,g)||f.dwSamplesPerFrame!=g.dwSamplesPerFrame||f.fFramesPerSecond!=g.fFramesPerSecond)return APOERR_INVALID_CONNECTION_FORMAT;
-  UnlockForProcess();channels=f.dwSamplesPerFrame;rate=f.fFramesPerSecond;r={};
+  UnlockForProcess();channels=f.dwSamplesPerFrame;rate=f.fFramesPerSecond;r.dsp.reset();r.pos=-1;
   wchar_t path[MAX_PATH]={};
   if(GetModuleFileNameW(module,path,MAX_PATH)>=MAX_PATH)return S_OK;
   auto tail=wcsrchr(path,L'\\');if(!tail||FAILED(StringCchCopyW(tail+1,MAX_PATH-(tail-path)-1,L"bus.bin")))return S_OK;
@@ -153,6 +165,8 @@ STDAPI DllGetClassObject(REFCLSID c,REFIID i,void** p){
  if(c!=id)return CLASS_E_CLASSNOTAVAILABLE;auto f=new(std::nothrow) Factory;if(!f)return E_OUTOFMEMORY;
  auto h=f->QueryInterface(i,p);f->Release();return h;
 }
+extern "C" __declspec(dllexport) int RippleVoiceV2(){return 2;}
+extern "C" __declspec(dllexport) int RippleVoiceV1(){return 1;}
 STDAPI DllCanUnloadNow(){return objects?S_FALSE:S_OK;}
 BOOL WINAPI DllMain(HMODULE m,DWORD reason,LPVOID){if(reason==DLL_PROCESS_ATTACH)module=m;return TRUE;}
 #ifdef TEST_READER
@@ -165,22 +179,38 @@ int main(){
  assert(parent.refs==2);apo->Release();assert(parent.refs==1);inner->Release();
  static Bus b{}; b.head=1920;b.stamp=500;b.epoch=1;
  for(auto& x:b.data)x=.25f;
- Reader r;float io[960];for(auto& x:io)x=.9f;
+ static Reader r;float io[960];for(auto& x:io)x=.9f;
  r.mix(&b,io,io,480,2,48000,false,500);assert(io[0]==1&&io[959]==1);
  b.block=1;r.mix(&b,io,io,480,2,48000,false,510);assert(io[0]==.25f&&io[959]==.25f);
  io[0]=.45f;r.mix(&b,io,io,480,2,48000,false,800);assert(io[0]==.45f);
  b.epoch=2;b.stamp=810;r.mix(&b,nullptr,io,441,1,44100,true,810);assert(io[440]==.25f);
  b.head=-1;r.mix(&b,nullptr,io,441,1,44100,true,810);assert(io[0]==0);
+ // Pitch changes the microphone only. The injected stream stays at .25.
+ b.head=1920;b.block=0;b.voice=(0x5256LL<<48)|(100LL<<32)|(10LL<<8)|19;
+ int crossings=0; float prior=0;
+ for(int n=0;n<100;n++){
+  for(int j=0;j<480;j++)io[j]=.2f*std::sin(6.283185307f*220*(n*480+j)/48000);
+  b.head+=480;
+  r.mix(&b,io,io,480,1,48000,false,810);
+  for(int j=0;j<480;j++){
+   assert(std::isfinite(io[j]) && io[j]>.04f && io[j]<.46f);
+   if(n>=10 && prior<=.25f && io[j]>.25f)crossings++;
+   prior=io[j];
+  }
+ }
+ assert(crossings>278 && crossings<317);
+ b.block=1; r.mix(&b,io,io,480,1,48000,false,810);assert(io[479]==.25f);
+ b.block=0;b.voice=0;r.mix(&b,io,io,480,1,48000,false,810);assert(io[479]==.5f);
  // Verify the sender against the real APO reader, with the mixer stalled.
  static SendBuffer sb{};sb.head=1920;sb.epoch=1;
  {
   SendGuard guard(&sb);assert(guard.start());
   guard.write(nullptr,true);
-  Reader probe;
+  static Reader probe;
   for(int n=0;n<35;n++){
    Sleep(10);
    float input=.125f,output=.125f;
-   Bus snapshot{};
+   static Bus snapshot{};
    snapshot.stamp=sb.stamp;snapshot.block=sb.block;snapshot.epoch=sb.epoch;snapshot.head=sb.head;
    probe.mix(&snapshot,&input,&output,1,1,48000,false,GetTickCount64());
    assert(output==0.f);

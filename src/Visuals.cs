@@ -199,24 +199,45 @@ sealed class Wave : FrameworkElement
     public float[]? Values;
     public string Color = Accent; public double Progress;
     public bool Detailed;
+    public double VisibleStart, VisibleWidth;
+    public double SelectionEnd = 1;
+    public double? CursorPosition;
     protected override void OnRender(DrawingContext dc)
     {
         var a = Values;
         if (a == null)
             return;
+        if (Detailed) dc.DrawRectangle(Brushes.Transparent,null,new Rect(RenderSize));
         int n = (int)(ActualWidth / (Detailed ? 3 : 4));
         if (n < 1)
             return;
         double space = ActualWidth / n, h = ActualHeight;
         var off = B(Color);
-        var on = B("#B0B9D5");
-        for (int i = 0; i < n; i++)
+        var on = B(Detailed ? (Theme.Dark ? "#626882" : "#C4C9DE") : "#B0B9D5");
+        // Only draw bars in the viewport, including partially visible edges.
+        int first = (int)(VisibleStart / space);
+        int last = VisibleWidth > 0 ? Math.Min(n, (int)Math.Ceiling((VisibleStart + VisibleWidth) / space)) : n;
+        for (int i = first; i < last; i++)
         {
-            float max = 0;
+            float max = a[i*a.Length/n];
             for (int j = i * a.Length / n; j < (i + 1) * a.Length / n; j++)
                 max = Math.Max(max, a[j]);
             var v = Math.Max(3, h * Math.Pow(max, .69));
-            dc.DrawRoundedRectangle((double)i / n < Progress ? on : off, null, new(i * space, (h - v) / 2, space * .62, v), 1.4, 1.4);
+            double x = (double)i / n;
+            dc.DrawRoundedRectangle(x < Progress || x >= SelectionEnd ? on : off, null, new(i * space, (h - v) / 2, space * .62, v), 1.4, 1.4);
+        }
+        if (Detailed)
+        {
+            if (Progress > 0)
+                dc.DrawRoundedRectangle(B(Accent), null, new(Progress * ActualWidth - 1, -2, 2, h + 4), 1, 1);
+            if (SelectionEnd < 1)
+                dc.DrawRoundedRectangle(B(Accent), null, new(SelectionEnd * ActualWidth - 1, -2, 2, h + 4), 1, 1);
+        }
+        if (CursorPosition is double cursor)
+        {
+            double x = Math.Clamp(cursor, 0, 1) * ActualWidth;
+            dc.DrawRoundedRectangle(B(Ink), null, new(x - 1, -3, 2, h + 6), 1, 1);
+            dc.DrawEllipse(B(Ink), null, new(x, -3), 3.5, 3.5);
         }
     }
     static readonly RecentCache<float[]> cache = new(512);

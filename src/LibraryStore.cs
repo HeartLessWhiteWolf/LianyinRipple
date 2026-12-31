@@ -14,6 +14,12 @@ public sealed partial class Library
     internal Library Snapshot()
     {
         var copy = (Library)MemberwiseClone();
+        copy.Actions=new(Actions);
+        copy.AppLevels=new(AppLevels);
+        copy.Favorites=new(Favorites);
+        copy.Rules = new(Rules);
+        copy.Voices = new(Voices);
+        copy.VoiceChanges = new(VoiceChanges);
         copy.Clips = Clips.ConvertAll(c => c.Copy());
         copy.Trash = Trash.ConvertAll(t => t with { Clip = t.Clip.Copy() });
         return copy;
@@ -51,6 +57,9 @@ public sealed partial class Library
             throw new InvalidDataException("音效列表不完整");
         data.Clips.RemoveAll(c => !Validate(c));
         data.Trash.RemoveAll(t => t == null || !Validate(t.Clip));
+        data.Actions??=new();
+        data.AppLevels??=new();data.Favorites??=new();
+        data.ValidateSpeech();
         data.App = Math.Clamp(data.App, 0, 1.5f);
         data.Send = Math.Clamp(data.Send, 0, 1.5f);
         data.Monitor = Math.Clamp(data.Monitor, 0, 1.5f);

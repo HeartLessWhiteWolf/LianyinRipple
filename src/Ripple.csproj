@@ -4,7 +4,7 @@
   <TargetFramework>net10.0-windows</TargetFramework>
   <UseWPF>true</UseWPF>
   <UseWindowsForms>true</UseWindowsForms>
-  <Version>1.4.0</Version><FileVersion>1.4.0.0</FileVersion><AssemblyVersion>1.4.0.0</AssemblyVersion>
+  <Version>1.6.0</Version><FileVersion>1.6.0.0</FileVersion><AssemblyVersion>1.6.0.0</AssemblyVersion>
   <Product>涟音 Ripple</Product><AssemblyTitle>涟音 Ripple</AssemblyTitle><Description>涟音 · 进程混音与音效库 · 作者 HeartLessWhiteWolf</Description>
   <Authors>HeartLessWhiteWolf</Authors><Company>HeartLessWhiteWolf</Company>
   <Copyright>Copyright © 2026 HeartLessWhiteWolf</Copyright>
@@ -16,6 +16,7 @@
   <ApplicationIcon Condition="Exists('../assets/Ripple.ico')">../assets/Ripple.ico</ApplicationIcon>
  </PropertyGroup>
  <ItemGroup>
+  <Resource Include="../docs/assets/logo.png" Link="Brand/logo.png" />
   <AssemblyMetadata Include="Author" Value="HeartLessWhiteWolf" />
   <PackageReference Include="NAudio" Version="2.2.1" />
   <Content Include="MicSetup.ps1" Link="mic\MicSetup.ps1" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
@@ -25,4 +26,5 @@
   <Content Include="../docs/TagLibSharp-LICENSE.txt" Link="licenses\TagLibSharp-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   <PackageReference Include="TagLibSharp" Version="2.3.0" />
  </ItemGroup>
+  <Import Project="../Speech.props"/>
 </Project>

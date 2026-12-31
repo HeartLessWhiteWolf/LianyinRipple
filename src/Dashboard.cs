@@ -2,7 +2,7 @@ namespace Ripple;
 
 public partial class Shell
 {
-    TextBlock? dashboardTitle, dashboardState, dashboardOutput;
+    TextBlock? dashboardOutput;
     readonly List<(Func<float> read, LevelBar bar, TextBlock label)> meters = new();
     void UpdateLevels()
     {
@@ -35,7 +35,8 @@ public partial class Shell
         var muteIcon = Icon(lib.App > 0 ? "\uE767" : "\uE74F", 16, "White");
         var mute = Btn(muteIcon, () => { if (slider.Value > 0) { restoreApp = slider.Value; slider.Value = 0; } else slider.Value = restoreApp; }, "#23FFFFFF", "静音 / 恢复应用声音").Size(30, 30);
         mute.Padding = new(0);
-        slider.ValueChanged += (_, _) => { lib.App = (float)slider.Value; label.Text = $"{lib.App:P0}"; muteIcon.Text = lib.App > 0 ? "\uE767" : "\uE74F"; Save(); };
+        syncShare += () => slider.Value = lib.App;
+        slider.ValueChanged += (_, _) => { SetAppLevel((float)slider.Value); label.Text = $"{lib.App:P0}"; muteIcon.Text = lib.App > 0 ? "\uE767" : "\uE74F"; Save(); };
         var row = GridOf([38, -1, 54]);
         row.Add(mute);
         row.Add(slider, 1);
@@ -49,50 +50,86 @@ public partial class Shell
         panel.BorderThickness = new(1);
         return panel;
     }
+    void SetAppLevel(float v)
+    {
+        lib.App = v;
+        if (audio.Selected != 0 && targetName != "")
+            lib.AppLevels[targetName] = v;
+    }
     double restoreApp = .55;
     UIElement Dashboard()
     {
-        bool live = audio.Selected != 0;
         var heading = GridOf([-1, 0]);
         heading.Add(Txt("总控台", 26, Ink, true));
-        var route = Row(Icon("\uE720", 15, Accent).M(0, 0, 8), Txt(micName, 13, Ink, true));
+        var route = Row(Icon("\uE720", 15, Accent).M(0, 0, 8), Txt(micName, 13, Ink, true), Txt("自检", 12, Accent, true).M(10));
         route.MaxWidth = 330;
-        heading.Add(Btn(route, () => Go(Screen.Settings), Soft, "更改发送设备").Align(HorizontalAlignment.Right), 1);
-        var appTitle = Txt(live ? targetName : "选择一个应用", 19, Ink, true);
-        appTitle.ToolTip = appTitle.Text;
-        var appBtn = Row(Pill(live ? "更换应用" : "选择应用", ChooseApp, true, "\uE8B5"));
-        if (live)
-            appBtn.Add(Pill("停止共享", StopShare).M(8));
-        var app = Col(Row(Icon("\uECAA", 16, Accent).M(0, 0, 8), Txt("共享应用", 13, Sub, true)), appTitle.M(0, 9, 0, 4), Txt(live ? "正在共享   ·   PID " + audio.Selected : "只发送选中进程及子进程的声音", 12, Sub), appBtn.M(0, 15));
-        dashboardTitle = Txt("", 19, Ink, true);
-        dashboardState = Txt("", 12, Sub);
-        var clip = Col(Row(Icon("\uE8F1", 16, Accent).M(0, 0, 8), Txt("当前音效", 13, Sub, true)), dashboardTitle.M(0, 9, 0, 4), dashboardState,
-          Row(Pill("打开音效库", OpenLibrary, true, "\uE8F1"), Pill("录音与剪辑", () => Go(Screen.Studio)).M(8)).M(0, 15));
+        heading.Add(Btn(route, CheckPanel, Soft, "设备自检").Align(HorizontalAlignment.Right), 1);
+        var appCard = Box(new Grid(), "White", 16, 18, true);
+        void SyncApp()
+        {
+            bool live = audio.Selected != 0;
+            var appTitle = Txt(live ? targetName : "选择一个应用", 19, Ink, true);
+            appTitle.ToolTip = appTitle.Text;
+            var appBtn = Row(Pill(live ? "更换应用" : "选择应用", ChooseApp, true, "\uE8B5"));
+            if (live)
+                appBtn.Add(Pill("停止共享", StopShare).M(8));
+            appCard.Child = Col(Row(Icon("\uECAA", 16, Accent).M(0, 0, 8), Txt("共享应用", 13, Sub, true)), appTitle.M(0, 9, 0, 4), Txt(live ? "正在共享   ·   PID " + audio.Selected : "只发送选中进程及子进程的声音", 12, Sub), appBtn.M(0, 15));
+        }
+        SyncApp();
+        syncShare += SyncApp;
+        var hotHeader = GridOf([-1, 42]);
+        hotHeader.Add(Row(Icon("\uE765", 16, Accent).M(0, 0, 8), Txt("音效热键", 13, Sub, true)));
+        var hotTitle = Txt("", 19, Ink, true);
+        var hotHint = Txt("", 12, Sub);
+        void ShowKeys()
+        {
+            int assigned = lib.Clips.Count(c => !string.IsNullOrWhiteSpace(c.Hotkey));
+            int registered = bindings.Keys.Count(i => i >= 100);
+            hotTitle.Text = lib.ClipHotkeys ? "热键触发已开启" : "热键触发已关闭";
+            hotHint.Text = !lib.ClipHotkeys ? "保留按键设置，不影响「全部停止」和其他动作"
+                : assigned == 0 ? "为音效设置热键，即可在游戏中播放音效"
+                : hwnd == IntPtr.Zero ? "正在注册音效热键…"
+                : registered < assigned ? $"{registered} 个已生效，{assigned - registered} 个未注册，请检查按键冲突"
+                : $"{assigned} 个热键已生效，可在游戏中直接播放音效";
+        }
+        var hotSwitch = Switch(lib.ClipHotkeys, value =>
+        {
+            lib.ClipHotkeys = value;
+            RegisterKeys();
+        });
+        System.Windows.Automation.AutomationProperties.SetName(hotSwitch, "音效热键");
+        hotHeader.Add(hotSwitch, 1);
+        syncHotkeys = ShowKeys;
+        ShowKeys();
+        var clip = Col(hotHeader, hotTitle.M(0, 3, 0, 4), hotHint,
+          Row(Pill("设置热键", ClipKeyPanel, true, "\uE765"), Pill("音效库", OpenLibrary).M(8),
+              Pill("录音与剪辑", () => Go(Screen.Studio)).M(8)).M(0, 15));
         var top = GridOf([-1, 14, -1]);
-        top.Add(Box(app, "White", 16, 18, true));
+        top.Add(appCard);
         top.Add(Box(clip, "White", 16, 18, true), 2);
-        Grid Channel(string glyph, string name, string color, Func<float> read, double vol, Action<float> update)
+        Grid Channel(string glyph, string name, string color, Func<float> read, double vol, Action<float> update, bool application = false)
         {
             var row = GridOf([40, 98, -1, 24, 235]);
             row.Add(Icon(glyph, 18, color).Align());
             row.Add(Txt(name, 14, Ink, true), 1);
             row.Add(Meter(read, color, false, true), 2);
-            row.Add(Volume(vol, v => { update((float)v); Save(); }, 175), 4);
+            row.Add(Volume(vol, v => { update((float)v); Save(); }, 175, out var slider), 4);
+            if (application)
+                syncShare += () => slider.Value = lib.App;
             return row.M(0, 10, 0, 10);
         }
         var mix = Section("音量与电平",
-         Channel("\uECAA", "应用发送", "#0BAE9B", () => audio.AppPeak, lib.App, v => lib.App = v),
+         Channel("\uECAA", "应用发送", "#0BAE9B", () => audio.AppPeak, lib.App, SetAppLevel, true),
          Channel("\uE8F1", "音效发送", Accent, () => audio.ClipPeak, lib.Send, v => lib.Send = v),
-         Channel("\uE7F5", "耳机监听", "#447BDC", () => audio.MonitorPeak, lib.Monitor, v => lib.Monitor = v));
+         Channel("\uE7F5", "音效监听", "#447BDC", () => audio.MonitorPeak, lib.Monitor, v => lib.Monitor = v));
         dashboardOutput = Txt("", 12, Sub);
         var status = GridOf([138, -1]);
         status.Add(dashboardOutput);
         status.Add(Meter(() => audio.SendPeak, Accent, false, true), 1);
-        var bottom = Section("合并发送  ·  不含麦克风原声", status.M(0, 5, 0, 7),
-         SelectRow("发送时屏蔽人声", "打开后仅发送应用和音效，关闭后可以同时说话", Switch(lib.Block, v => lib.Block = v)));
+        var bottom = Section("合并发送  ·  不含麦克风原声", status.M(0, 5, 0, 7));
         var pageGrid = GridOf(null, [65, -1]);
         pageGrid.Add(heading);
-        pageGrid.Add(Scroll(Col(top.M(0, 0, 0, 12), mix, bottom)), 0, 1);
+        pageGrid.Add(Scroll(Col(top.M(0, 0, 0, 12), LiveTools(), mix, QuickSounds(), bottom, Section("麦克风人声", BlockRows()))), 0, 1);
         return pageGrid;
     }
     UIElement EmptyLibraryContent()

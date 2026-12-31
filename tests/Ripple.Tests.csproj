@@ -13,8 +13,10 @@
   <ItemGroup>
     <Compile Include="../src/*.cs" Link="%(Filename)%(Extension)"/>
     <Page Include="../src/Shell.xaml" Link="Shell.xaml"/>
+    <Resource Include="../docs/assets/logo.png" Link="Brand/logo.png"/>
     <Content Include="../native/bin/RippleCapture.dll" Link="RippleCapture.dll" CopyToOutputDirectory="PreserveNewest"/>
     <PackageReference Include="NAudio" Version="2.2.1"/>
     <PackageReference Include="TagLibSharp" Version="2.3.0"/>
   </ItemGroup>
+  <Import Project="../Speech.props"/>
 </Project>

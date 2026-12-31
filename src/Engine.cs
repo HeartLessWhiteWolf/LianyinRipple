@@ -49,6 +49,8 @@ public sealed class Clip
         get; set;
     }
     public string Group { get; set; } = "我的音效";
+    public string Notes {get;set;}="";
+    public bool Pinned {get;set;}
     public string Hotkey { get; set; } = "";
     public long LastPlayed
     {
@@ -107,6 +109,24 @@ public sealed partial class Library
     {
         get => block; set => block = value;
     }
+    volatile int appPolicy=-1,clipPolicy=-1;
+    public bool? BlockApp { get=>appPolicy switch {0=>false,1=>true,_=>null}; set=>appPolicy=value==null?-1:value.Value?1:0; }
+    public bool? BlockFx { get=>clipPolicy switch {0=>false,1=>true,_=>null}; set=>clipPolicy=value==null?-1:value.Value?1:0; }
+    private volatile float returnVolume = .15f;
+    public float ReturnVolume
+    {
+        get => returnVolume;
+        set => returnVolume = Math.Clamp(value, 0, 1);
+    }
+    public Dictionary<string,float> AppLevels {get;set;}=new();
+    public List<string> Favorites {get;set;}=new();
+    public string LastApp {get;set;}="";
+    public double? MiniX {get;set;}
+    public double? MiniY {get;set;}
+    public double MiniAlpha {get;set;}=1;
+    public bool MiniLock {get;set;}
+    public bool MiniSmall {get;set;}
+    public bool SetupSeen { get; set; }
     private volatile bool normalize = true;
     public bool Normalize
     {
@@ -114,6 +134,7 @@ public sealed partial class Library
     }
     public bool Motion { get; set; } = true;
     public bool Tray { get; set; } = true;
+    public bool ClipHotkeys { get; set; } = true;
     public bool ClickPause { get; set; } = true;
     public bool ListMode
     {
@@ -221,11 +242,13 @@ public sealed unsafe class BusWriter : IDisposable
         view = map.CreateViewAccessor();
         view.SafeMemoryMappedViewHandle.AcquirePointer(ref p);
         *(long*)(p + 8) = 0;
+        *(long*)(p + 24) = 0;
+        *(long*)(p + 32) = 0;
         new Span<byte>(p + 64, 262144).Clear();
         *(long*)p = 1920;
         Interlocked.Increment(ref *(int*)(p + 16));
     }
-    public void Write(float[] data, bool block)
+    public void Write(float[] data, bool block, long voice = 0, long extra = 0)
     {
         if (data.Length != 480)
             throw new ArgumentException("发送帧长度必须是 480");
@@ -235,6 +258,8 @@ public sealed unsafe class BusWriter : IDisposable
             if (sender == IntPtr.Zero)
                 throw new IOException("无法启动麦克风发送保护");
         }
+        Volatile.Write(ref *(long*)(p + 32), extra);
+        Volatile.Write(ref *(long*)(p + 24), voice);
         fixed (float* first = data)
             Win.WriteSender(sender, (IntPtr)first, block ? 1 : 0);
     }
@@ -245,6 +270,8 @@ public sealed unsafe class BusWriter : IDisposable
         if (sender != IntPtr.Zero)
             Win.CloseSender(sender);
         Volatile.Write(ref *(long*)(p + 8), 0);
+        Volatile.Write(ref *(long*)(p + 24), 0);
+        Volatile.Write(ref *(long*)(p + 32), 0);
         new Span<byte>(p + 64, 262144).Clear();
         view.SafeMemoryMappedViewHandle.ReleasePointer();
         p = null;
@@ -349,7 +376,7 @@ public sealed class Decoder : IDisposable
 }
 public sealed class Engine : IDisposable
 {
-    public readonly Library Lib;
+    public Library Lib;
     public volatile Clip? Current;
     public volatile bool Paused;
     public volatile int Selected;
@@ -420,10 +447,27 @@ public sealed class Engine : IDisposable
             revision++;
         }
     }
+    public volatile bool Muted, PttDown;
+    public void SetMute(bool value)
+    {
+        lock (gate) { Muted = value; if (value) Wake(); }
+    }
+    long voice, enhanced;
+    public long Voice => Volatile.Read(ref voice);
+    public void SetVoice(long word, long extra = 0)
+    {
+        lock (gate)
+        {
+            Volatile.Write(ref enhanced, extra);
+            Volatile.Write(ref voice, word);
+            if (word != 0) Wake();
+        }
+    }
     public void Stop()
     {
         lock (gate)
         {
+            Volatile.Write(ref voice, 0);
             Selected = 0;
             StopClip();
         }
@@ -443,17 +487,17 @@ public sealed class Engine : IDisposable
         {
             Pump();
         }
-        catch (Exception e) { Error = e.Message; Stop(); }
+        catch (Exception e) { Muted = false; Error = e.Message; Stop(); }
         finally
         {
             if (hr >= 0)
                 Win.CoUninitialize();
             lock (gate)
             {
-                Active = Connected = false;
+                PttDown = Active = Connected = false;
                 Peak = AppPeak = ClipPeak = MonitorPeak = SendPeak = 0;
                 worker = null;
-                if (!quit && (Selected != 0 || Current != null && !Paused))
+                if (!quit && (Muted || Voice != 0 || Selected != 0 || Current != null && !Paused))
                     Wake();
             }
             TransportChanged?.Invoke();
@@ -528,7 +572,8 @@ public sealed class Engine : IDisposable
                         tap = new ProcessSource(pid);
                 }
 
-                if (!playing && pid == 0 && tail <= 0)
+                long voiceWord = Voice;
+                if (!playing && pid == 0 && tail <= 0 && voiceWord == 0 && !Muted)
                     break;
                 Active = true;
                 if (tap != null)
@@ -606,7 +651,8 @@ public sealed class Engine : IDisposable
                 var route = Lib.Route;
                 bool toMic = route != OutputRoute.Headphones && playing;
                 bool listen = route != OutputRoute.Microphone && playing;
-                bool live = toMic || pid != 0;
+                bool media = toMic || pid != 0;
+                bool live = Muted || media || voiceWord != 0;
                 if (live && bus == null && deviceCheck-- <= 0)
                 {
                     deviceCheck = 100;
@@ -622,6 +668,9 @@ public sealed class Engine : IDisposable
                             Error = "未绑定麦克风，请在偏好设置中安装扩展";
                     }
                     catch (Exception ex) { Error = "发送失败 · " + ex.Message; }
+                    if (bus == null) Muted = false;
+                    if (bus == null && voiceWord != 0)
+                        Interlocked.CompareExchange(ref voice, 0, voiceWord);
                 }
                 Connected = bus != null && live;
                 if (monitor != null && (!listen && playing || Lib.Output != monitor.Id || !playing && tail <= 0))
@@ -680,15 +729,16 @@ public sealed class Engine : IDisposable
                 SendPeak = live ? Math.Max(sp, SendPeak * .91f) : 0;
                 if (pid != Selected)
                     continue;
-                bool request = live && bus != null;
+                bool request = media && bus != null;
                 if (pressed != 0 && (!request || pressed != PttKey))
                 {
                     Win.keybd_event(pressed, 0, 2, 0);
+                    PttDown = false;
                     pressed = 0;
                 }
                 if (bus != null)
                 {
-                    bus.Write(send, Lib.Block && live);
+                    bus.Write(send, Muted || (Lib.BlockApp ?? Lib.Block) && pid != 0 || (Lib.BlockFx ?? Lib.Block) && toMic, voiceWord, Volatile.Read(ref enhanced));
                     if (!live && tail <= 0)
                     {
                         bus.Dispose();
@@ -699,13 +749,14 @@ public sealed class Engine : IDisposable
                 byte key = PttKey;
                 if (request && key != 0 && pressed == 0)
                 {
+                    PttDown = true;
                     pressed = key;
                     Win.keybd_event(pressed, 0, 0, 0);
                 }
 #if RIPPLE_TESTS
                 Probe?.Invoke(send);
 #endif
-                if (ForegroundUpdates && (changed || ++updates >= 4 || (!playing && tail == 9)))
+                if (ForegroundUpdates && (changed || ++updates >= (media || playing ? 4 : 25) || (!playing && tail == 9)))
                 {
                     updates = 0;
                     TransportChanged?.Invoke();

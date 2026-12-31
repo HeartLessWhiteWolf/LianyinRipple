@@ -8,6 +8,7 @@ public static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        if (args is ["--speech-worker"]) return SpeechSession.RunWorker();
         if (args.Length == 3 && args[0] == "--setup")
         {
             using var p = Devices.Setup(args[1], args[2])!;

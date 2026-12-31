@@ -7,14 +7,14 @@
 #endif
 #if MyLite
   #define MySourceDir "..\dist\release\lite"
-  #define MyOutputBase "Ripple-1.4.0-setup-lite-x64"
+  #define MyOutputBase "Ripple-1.6.0-setup-lite-x64"
 #else
   #define MySourceDir "..\dist\release\full"
-  #define MyOutputBase "Ripple-1.4.0-setup-x64"
+  #define MyOutputBase "Ripple-1.6.0-setup-x64"
 #endif
 
 #define MyAppName "涟音 Ripple"
-#define MyAppVersion "1.4.0"
+#define MyAppVersion "1.6.0"
 #define MyAppPublisher "HeartLessWhiteWolf"
 #define MyAppExeName "Ripple.exe"
 
@@ -28,7 +28,7 @@ AppPublisherURL=https://github.com/HeartLessWhiteWolf/LianyinRipple
 AppSupportURL=https://github.com/HeartLessWhiteWolf/LianyinRipple/issues
 AppUpdatesURL=https://github.com/HeartLessWhiteWolf/LianyinRipple/releases
 AppCopyright=Copyright (C) 2026 HeartLessWhiteWolf
-VersionInfoVersion=1.4.0.0
+VersionInfoVersion=1.6.0.0
 VersionInfoCompany=HeartLessWhiteWolf
 VersionInfoDescription=涟音 Ripple 安装程序
 VersionInfoCopyright=Copyright (C) 2026 HeartLessWhiteWolf

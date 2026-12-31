@@ -18,7 +18,7 @@ try {
         Copy-Item -LiteralPath .\packaging\README-PORTABLE.md -Destination "$dir\README.md"
         Copy-Item -LiteralPath .\LICENSE -Destination "$dir\LICENSE"
         $base = (Resolve-Path -LiteralPath $dir).Path
-        $expected = @('LICENSE','README.md','Ripple.exe','mic\MicSetup.ps1','mic\RippleMic.dll','licenses\NAudio-LICENSE.txt','licenses\TagLibSharp-LICENSE.txt')
+        $expected = @('LICENSE','README.md','Ripple.exe','mic\MicSetup.ps1','mic\RippleMic.dll','licenses\NAudio-LICENSE.txt','licenses\TagLibSharp-LICENSE.txt','licenses\Speech-LICENSE.txt','speech\tokens.txt','speech\encoder.onnx','speech\decoder.onnx','speech\joiner.onnx')
         $actual = @(Get-ChildItem -LiteralPath $base -File -Force -Recurse | ForEach-Object { [IO.Path]::GetRelativePath($base,$_.FullName) })
         if (Compare-Object $expected $actual) { throw "Unexpected file list at $base" }
         if ($kind -eq 'lite') {
