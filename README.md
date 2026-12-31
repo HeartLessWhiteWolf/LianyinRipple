@@ -23,7 +23,7 @@
 
 ![总控台，集中管理应用共享、音效热键、通话变声、语音触发和音量](docs/assets/screenshot-dashboard.png)
 
-> 本页展示 **1.6.0 开发版**。下载前请看对应版本的发行说明。旧版可能没有离线口令、实时变声或完整备份。
+> 本页对应 [**v1.6.0**](https://github.com/HeartLessWhiteWolf/LianyinRipple/releases/tag/v1.6.0)。从旧版升级时，请先退出托盘中的 Ripple 并备份数据。
 
 ## 下载与安装
 
