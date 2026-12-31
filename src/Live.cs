@@ -27,6 +27,7 @@ public partial class Shell
     volatile Ripple.Tone monitorTone = new();
     void StatusUpdate()
     {
+        syncBar?.Invoke();
         if (ear != null)
             monitorTone = lib.ToneNow;
         string text = string.Join("    ·    ", new[] {

@@ -2,24 +2,37 @@ using System.Text.Json;
 
 namespace Ripple;
 
-// A fixed set of non-identifying values. Never include exception text, paths, names or IDs.
+// The serialized contract has no free-form strings and no reference to any
+// domain object, device, log entry or exception. Review changes with its schema test.
 internal static class DiagnosticReport
 {
-    internal static string Create(Library library, Engine audio) => JsonSerializer.Serialize(new
+    internal readonly record struct Status(bool ExtensionInstalled, bool Listening, bool Monitoring,
+        bool Recording, int RegisteredClipKeys);
+
+    sealed record Summary(int Format, int[] Version, int WindowsBuild, bool Process64Bit,
+        int Clips, int Trash, int Rules, int CustomVoices, int AssignedClipKeys, int RegisteredClipKeys,
+        bool ClipKeysEnabled, bool DefaultOutput, bool ExtensionInstalled, bool BusConnected,
+        bool Sharing, bool Playing, bool Paused, bool Muted, bool VoiceEnabled, bool Listening,
+        bool Monitoring, bool Recording, bool EngineError, long PrivateMiB, long WorkingSetMiB);
+
+    static readonly JsonSerializerOptions Options = new()
     {
-        format = 1,
-        version = typeof(DiagnosticReport).Assembly.GetName().Version?.ToString(),
-        windowsBuild = Environment.OSVersion.Version.Build,
-        process64Bit = Environment.Is64BitProcess,
-        clipCount = library.Clips.Count,
-        trashCount = library.Trash.Count,
-        hasMicExtension = Devices.Installed != "",
-        outputIsDefault = library.Output == "",
-        sending = audio.Connected,
-        sharing = audio.Selected != 0,
-        playing = audio.Current != null && !audio.Paused,
-        muted = audio.Muted,
-        voiceEnabled = audio.Voice != 0,
-        privateMemoryMiB = Math.Round(Process.GetCurrentProcess().PrivateMemorySize64 / 1048576d, 1)
-    }, new JsonSerializerOptions { WriteIndented = true });
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        WriteIndented = true
+    };
+
+    internal static string Create(Library data, Engine engine, Status status)
+    {
+        using var process = Process.GetCurrentProcess();
+        var version = typeof(DiagnosticReport).Assembly.GetName().Version!;
+        var report = new Summary(2, [version.Major, version.Minor, version.Build],
+            Environment.OSVersion.Version.Build, Environment.Is64BitProcess,
+            data.Clips.Count, data.Trash.Count, data.Rules.Count, data.Voices.Count,
+            data.Clips.Count(c => !string.IsNullOrWhiteSpace(c.Hotkey)), status.RegisteredClipKeys,
+            data.ClipHotkeys, data.Output == "", status.ExtensionInstalled, engine.Connected,
+            engine.Selected != 0, engine.Current != null && !engine.Paused, engine.Paused, engine.Muted,
+            engine.Voice != 0, status.Listening, status.Monitoring, status.Recording,
+            !string.IsNullOrEmpty(engine.Error), process.PrivateMemorySize64 >> 20, process.WorkingSet64 >> 20);
+        return JsonSerializer.Serialize(report, Options);
+    }
 }

@@ -77,7 +77,9 @@ public partial class Shell
                 await p.WaitForExitAsync();
                 if (closing)
                     return;
-                UpdateDevice();
+                voiceInstalled = null;
+                await RefreshDevices(true);
+                if (closing) return;
                 Go(Screen.Voice);
                 Info(p.ExitCode == 0 && VoiceAvailable() ? "扩展已更新，现在可以启用变声" : "未能更新，请查看 RippleMic 的 setup.log");
             }
@@ -383,7 +385,7 @@ public partial class Shell
         var editor = VoiceEditor();
         var foot = GridOf([-1, 0]);
         foot.Add(note);
-        foot.Add(Row(Icon("\uE720", 13, Sub).M(0, 0, 6), Txt(micName.Replace(" Podcast Microphone", ""), 12, Sub)), 1);
+        foot.Add(Row(Icon("\uE720", 13, Sub).M(0, 0, 6), DeviceLabel(12, Sub, shorten: true)), 1);
         var container = GridOf(null, [65, -1]);
         container.Add(header);
         container.Add(Scroll(Col(EarControls(true), editor, foot.M(4, 8, 4, 12), VoiceGallery())), 0, 1);

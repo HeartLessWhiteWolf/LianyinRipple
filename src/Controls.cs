@@ -34,12 +34,13 @@ public partial class Shell
         Overlay.Add(wrap);
         Appear(wrap, lib.Motion, 24);
     }
-    static Grid SelectRow(string title, string hint, UIElement control)
+    static Grid SelectRow(string title, string hint, UIElement control) => SelectRow(Txt(title, 14, Ink, true), hint, control);
+    static Grid SelectRow(TextBlock title, string hint, UIElement control)
     {
         var cell = GridOf([-1, 0]);
         var line = Txt(hint, 12, Sub).M(0, 5);
         line.TextWrapping = TextWrapping.Wrap;
-        var label = Col(Txt(title, 14, Ink, true), line);
+        var label = Col(title, line);
         cell.Add(label.Align(HorizontalAlignment.Stretch).M(0, 0, 10));
         cell.Add(control, 1);
         return cell.M(0, 7, 0, 7);
@@ -71,7 +72,7 @@ public partial class Shell
         return control;
     }
     Button Switch(bool state, Action<bool> change) => Switch(state, change, out _);
-    Button Switch(bool state, Action<bool> change, out Action<bool> sync)
+    Button Switch(bool state, Action<bool> change, out Action<bool> sync, bool persist = true)
     {
         var t = new TranslateTransform(state ? 18 : 0, 0);
         var knob = Box(new Grid(), "Paper", 10).Size(18, 18).Align().M(3);
@@ -86,7 +87,7 @@ public partial class Shell
             Animate(t, TranslateTransform.XProperty, t.X, state ? 18 : 0, lib.Motion ? 180 : 1);
         }
         sync = Set;
-        var b = Btn(bg, () => { Set(!state); change(state); Save(); });
+        var b = Btn(bg, () => { Set(!state); change(state); if (persist) Save(); });
         b.Padding = new(0);
         return b;
     }
@@ -134,11 +135,12 @@ public partial class Shell
     }
     UIElement Mixer()
     {
+        var send = Volume(lib.Send, SetSend, 220, out pageSend);
         return Page("应用混音", ShareBanner(),
          Section("混音台",
-          SelectRow("音效发送", "队友听到的音效音量", Volume(lib.Send, v => { lib.Send = (float)v; Save(); })),
+          SelectRow("音效发送", "队友听到的音效音量", send),
           SelectRow("耳机监听", "你自己听到的音效音量", Volume(lib.Monitor, v => { lib.Monitor = (float)v; Save(); }))),
-         Section("麦克风", SelectRow(micName, "在游戏或语音应用中选择同一输入设备", Pill("设备设置", () => Go(Screen.Settings))),
+         Section("麦克风", SelectRow(DeviceLabel(14, Ink, true), "在游戏或语音应用中选择同一输入设备", Pill("设备设置", () => Go(Screen.Settings))),
           BlockRows()));
     }
     record AppItem(int Id, string Name, string Title, bool Sound, float Peak = 0);
@@ -274,16 +276,21 @@ public partial class Shell
     }
     UIElement Settings()
     {
-        var capture = Devices.All(DataFlow.Capture);
-        var playback = Devices.All(DataFlow.Render);
-        var id = Devices.Installed;
-        var current = capture.FirstOrDefault(c => id != "" && c.Id.EndsWith(id, StringComparison.OrdinalIgnoreCase));
-        var mic = new ComboBox { ItemsSource = capture, SelectedItem = current ?? capture.FirstOrDefault(), IsEnabled = id == "", Width = 285 };
-        playback.Insert(0, new("", "跟随系统默认输出"));
-        var output = new ComboBox { ItemsSource = playback, SelectedItem = playback.Find(d => d.Id == lib.Output) ?? playback[0], Width = 285 };
-        output.SelectionChanged += (_, _) => { if (output.SelectedItem is Device d) { StopReturn(); lib.Output = d.Id; Save(); } };
-        var action = Pill(id == "" ? "安装扩展" : "卸载扩展", () =>
+        var mic = new ComboBox { Width = 285, Tag = "InputDevices" };
+        var output = new ComboBox { Width = 285, Tag = "OutputDevices" };
+        bool updating = false;
+        output.SelectionChanged += (_, _) =>
         {
+            if (updating || output.SelectedItem is not Device d || lib.Output == d.Id) return;
+            StopReturn();
+            lib.Output = d.Id;
+            Save();
+        };
+        var action = Pill("读取设备中…", () =>
+        {
+            if (scanFailed) { _ = RefreshDevices(true); return; }
+            if (devices == null) return;
+            string id = devices.Installed;
             if (id == "" && mic.SelectedItem == null)
                 return;
             string dest = id == "" ? ((Device)mic.SelectedItem!).Id : id;
@@ -298,63 +305,50 @@ public partial class Shell
                 {
                     using var p = Devices.Setup(id == "" ? "Install" : "Remove", dest)!;
                     await p.WaitForExitAsync();
-                    UpdateDevice();
-                    Go(Screen.Settings);
+                    voiceInstalled = null;
+                    await RefreshDevices(true);
+                    if (closing) return;
                     Info(p.ExitCode == 0 ? "麦克风设置已更新" : "操作未完成，请查看 RippleMic 的 setup.log");
                 }
                 catch (Exception e) { Info(e.Message); }
             }, true).M(8)).Align(HorizontalAlignment.Right).M(0, 20)));
         });
-        TextBox SystemKey(bool isPanic)
+        var description = Txt("", 12, Sub);
+        void SyncDeviceControls()
         {
-            var input = HotkeyBox(isPanic ? lib.Panic : lib.Ptt, !isPanic);
-            input.Width = 162;
-            bool restoring = false;
-            input.TextChanged += (_, _) =>
+            var snapshot = devices;
+            string id = snapshot?.Installed ?? "";
+            description.Text = scanFailed ? "设备读取失败" : snapshot == null ? "正在读取音频设备…"
+                : id == "" ? "安装后可向麦克风发送声音" : snapshot.Bound == null ? "已绑定的麦克风已断开" : "已安装 · 保留设备原有端点效果";
+            ((TextBlock)action.Content).Text = scanFailed ? "重试" : snapshot == null ? "读取设备中…" : id == "" ? "安装扩展" : "卸载扩展";
+            action.IsEnabled = scanFailed || (snapshot != null && (id != "" || snapshot.Inputs.Length != 0));
+            mic.IsEnabled = !scanFailed && snapshot != null && id == "" && snapshot.Inputs.Length != 0;
+            output.IsEnabled = !scanFailed && snapshot != null;
+            if (snapshot == null) return;
+            var chosen = mic.SelectedItem as Device;
+            updating = true;
+            try
             {
-                if (restoring)
-                    return;
-                string old = isPanic ? lib.Panic : lib.Ptt, key = input.Text;
-                void Undo()
-                {
-                    restoring = true;
-                    input.Text = old;
-                    restoring = false;
-                }
-                if (Conflicts(key, panic: isPanic, ptt: !isPanic))
-                {
-                    Undo();
-                    Info("该热键已被使用");
-                    return;
-                }
-                if (isPanic)
-                    lib.Panic = key;
-                else
-                    lib.Ptt = key;
-                RegisterKeys();
-                if (isPanic && key != "" && !bindings.ContainsKey(1))
-                {
-                    lib.Panic = old;
-                    Undo();
-                    RegisterKeys();
-                    Info("停止键被占用，保留原设置");
-                    return;
-                }
-                Save();
-            };
-            return input;
+                mic.ItemsSource = snapshot.Inputs;
+                mic.SelectedItem = id != "" ? snapshot.Bound :
+                    snapshot.Inputs.FirstOrDefault(d => d.Id == chosen?.Id) ?? snapshot.Inputs.FirstOrDefault();
+                output.ItemsSource = snapshot.Outputs;
+                output.SelectedItem = snapshot.Outputs.FirstOrDefault(d => d.Id == lib.Output) ?? snapshot.Outputs[0];
+            }
+            finally { updating = false; }
         }
-        var panic = SystemKey(true);
-        var ptt = SystemKey(false);
+        syncDevices += SyncDeviceControls;
+        SyncDeviceControls();
+        _ = RefreshDevices();
+        var extension = GridOf([-1, 0]);
+        extension.Add(Col(Txt("Ripple Mic", 14, Ink, true), description.M(0, 5)));
+        extension.Add(action, 1);
         return Page("偏好设置", AppearancePanel(), Section("声音设备", SelectRow("配置向导", "检查麦克风、扩展和耳机", Pill("立即自检", CheckPanel)), SelectRow("发送麦克风", "音效和应用声音将混入此设备", mic),
-         SelectRow("Ripple Mic", id == "" ? "安装后可向麦克风发送声音" : "已安装 · 保留设备原有端点效果", action),
+         extension.M(0, 7, 0, 7),
          SelectRow("监听设备", "切换时保持应用共享，设备不可用时回退到系统默认输出", output)),
-         Section("播放与快捷键", SelectRow("动作快捷键", "设置静音、变声和播放控制", Pill("管理", ActionPanel)), SelectRow("再次点击暂停或继续", "关闭后，重复点击同一条音效会从头播放。热键始终从头播放。", Switch(lib.ClickPause, v => lib.ClickPause = v)), SelectRow("发送音量均衡", "仅调节发给队友的音效响度，耳机保留原始动态", Switch(lib.Normalize, v => lib.Normalize = v)),
-          SelectRow("全部停止", "全局快捷键，按退格键清除", panic),
-          SelectRow("自动按住游戏发言键", "例如游戏按 T 说话，就在这里按 T。按退格清除。", ptt),
+         Section("播放与快捷键", SelectRow("热键设置", "音效、动作、全部停止和游戏发言键", Pill("设置热键", HotkeyPanel)), SelectRow("再次点击暂停或继续", "关闭后，重复点击同一条音效会从头播放。热键始终从头播放。", Switch(lib.ClickPause, v => lib.ClickPause = v)), SelectRow("发送音量均衡", "仅调节发给队友的音效响度，耳机保留原始动态", Switch(lib.Normalize, v => lib.Normalize = v)),
           PttNote()),
-         Section("数据与诊断", SelectRow("完整备份", "包含音频、封面、热键、规则、音色和设置；可在另一台电脑恢复", Row(Pill("导出", ExportBackup), Pill("恢复", ImportBackup).M(8))),
-          SelectRow("脱敏诊断", "只保存状态与数量，不包含文件名、路径、设备 ID 或口令", Pill("导出摘要", ExportDiagnostic))),
+         DataSection(),
          Section("桌面体验", SelectRow("界面动效", "页面转场、波形与悬停动画", Switch(lib.Motion, v => lib.Motion = v)),
           SelectRow("关闭后留在托盘", "右键托盘图标可完全退出", Switch(lib.Tray, v => lib.Tray = v)),
           SelectRow("本地数据", "Ripple 1.6   ·   作者 HeartLessWhiteWolf\n导入副本保存在 Sounds 文件夹", Pill("打开目录", () => { Directory.CreateDirectory(Library.Root); Process.Start(new ProcessStartInfo("explorer.exe", Library.Root) { UseShellExecute = true }); }))));
@@ -371,7 +365,7 @@ public partial class Shell
         if (msg == 0x312 && bindings.TryGetValue(w.ToInt32(), out var fn))
         {
             handled = true;
-            if (!dialog || w.ToInt32() == 1)
+            if ((!dialog && !dataBusy) || w.ToInt32() == 1)
                 fn();
         }
         return IntPtr.Zero;
@@ -396,17 +390,15 @@ public partial class Shell
         {
             if (string.IsNullOrWhiteSpace(hotkey))
                 return;
-            var a = hotkey.Split('+');
-            var code = VKey(a[^1]);
-            var m = 0x4000u | (a.Contains("Ctrl") ? 2u : 0) | (a.Contains("Alt") ? 1u : 0) | (a.Contains("Shift") ? 4u : 0);
-            if (code != 0 && RegisterHotKey(hwnd, id, m, code))
+            var (mods, code) = Combination(hotkey);
+            if (code != 0 && RegisterHotKey(hwnd, id, 0x4000u | (uint)mods, code))
                 bindings[id] = fn;
             else
                 Info("快捷键被占用或无效 · " + hotkey);
         }
         Bind(1, lib.Panic, StopAll);
         int actionId = 2;
-        if (!suspended)
+        if (lib.ActionHotkeys)
         foreach (var pair in Commands())
         {
             if (lib.Actions.TryGetValue(pair.Key, out var k) && k != null)
@@ -442,6 +434,7 @@ public partial class Shell
         };
         return box;
     }
+    static FrameworkElement Field(string label, FrameworkElement control) => Col(Txt(label, 13, Sub), control.M(0, 6));
     void Properties(Clip c)
     {
         var name = new TextBox { Text = c.Name };
@@ -527,7 +520,7 @@ public partial class Shell
                 colorRow.Children.Add(sw);
             }
         }
-        UIElement Field(string label, FrameworkElement ctrl) => Col(Txt(label, 13, Sub), ctrl.M(0, 6, 0, 0));
+
         var top = GridOf([-2, 14, -1]);
         top.Add(Field("显示名称", name), 0);
         top.Add(Field("分组", group), 2);
@@ -565,7 +558,7 @@ public partial class Shell
                  return;
              }
              c.Name = name.Text.Trim();
-             c.Group = group.Text.Trim();
+             c.Group = string.IsNullOrWhiteSpace(group.Text) ? "我的音效" : group.Text.Trim();
              c.Gain = gain;
              c.Symbol = chosenSymbol == "music" ? null : chosenSymbol;
              c.Tint = string.IsNullOrWhiteSpace(chosenTint) ? null : chosenTint;
@@ -580,8 +573,6 @@ public partial class Shell
              RegisterKeys();
              Save();
              RefreshHotbar();
-             if (groupFilter != null && !lib.Clips.Any(x => x.Group == groupFilter))
-                 groupFilter = null;
              Go(Screen.Library);
          }, true).M(9)).Align(HorizontalAlignment.Right).M(0, 18, 0, 0));
         Refresh();

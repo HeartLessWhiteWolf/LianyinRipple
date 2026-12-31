@@ -61,7 +61,7 @@ public partial class Shell
     {
         var heading = GridOf([-1, 0]);
         heading.Add(Txt("总控台", 26, Ink, true));
-        var route = Row(Icon("\uE720", 15, Accent).M(0, 0, 8), Txt(micName, 13, Ink, true), Txt("自检", 12, Accent, true).M(10));
+        var route = Row(Icon("\uE720", 15, Accent).M(0, 0, 8), DeviceLabel(13, Ink, true), Txt("自检", 12, Accent, true).M(10));
         route.MaxWidth = 330;
         heading.Add(Btn(route, CheckPanel, Soft, "设备自检").Align(HorizontalAlignment.Right), 1);
         var appCard = Box(new Grid(), "White", 16, 18, true);
@@ -96,31 +96,32 @@ public partial class Shell
         {
             lib.ClipHotkeys = value;
             RegisterKeys();
-        });
+        }, out var syncSwitch);
         System.Windows.Automation.AutomationProperties.SetName(hotSwitch, "音效热键");
         hotHeader.Add(hotSwitch, 1);
-        syncHotkeys = ShowKeys;
+        syncHotkeys = () => { syncSwitch(lib.ClipHotkeys); ShowKeys(); };
         ShowKeys();
         var clip = Col(hotHeader, hotTitle.M(0, 3, 0, 4), hotHint,
-          Row(Pill("设置热键", ClipKeyPanel, true, "\uE765"), Pill("音效库", OpenLibrary).M(8),
+          Row(Pill("设置热键", HotkeyPanel, true, "\uE765"), Pill("音效库", OpenLibrary).M(8),
               Pill("录音与剪辑", () => Go(Screen.Studio)).M(8)).M(0, 15));
         var top = GridOf([-1, 14, -1]);
         top.Add(appCard);
         top.Add(Box(clip, "White", 16, 18, true), 2);
-        Grid Channel(string glyph, string name, string color, Func<float> read, double vol, Action<float> update, bool application = false)
+        Grid Channel(string glyph, string name, string color, Func<float> read, double vol, Action<float> update, bool application = false, bool send = false)
         {
             var row = GridOf([40, 98, -1, 24, 235]);
             row.Add(Icon(glyph, 18, color).Align());
             row.Add(Txt(name, 14, Ink, true), 1);
             row.Add(Meter(read, color, false, true), 2);
             row.Add(Volume(vol, v => { update((float)v); Save(); }, 175, out var slider), 4);
+            if (send) pageSend = slider;
             if (application)
                 syncShare += () => slider.Value = lib.App;
             return row.M(0, 10, 0, 10);
         }
         var mix = Section("音量与电平",
          Channel("\uECAA", "应用发送", "#0BAE9B", () => audio.AppPeak, lib.App, SetAppLevel, true),
-         Channel("\uE8F1", "音效发送", Accent, () => audio.ClipPeak, lib.Send, v => lib.Send = v),
+         Channel("\uE8F1", "音效发送", Accent, () => audio.ClipPeak, lib.Send, v => SetSend(v), send: true),
          Channel("\uE7F5", "音效监听", "#447BDC", () => audio.MonitorPeak, lib.Monitor, v => lib.Monitor = v));
         dashboardOutput = Txt("", 12, Sub);
         var status = GridOf([138, -1]);
@@ -138,7 +139,7 @@ public partial class Shell
         var symbol = Box(Icon(emptyLib ? "\uE8B7" : "\uE721", 26, Accent), Soft, 18).Size(58, 58).Align(HorizontalAlignment.Center);
         string txt = emptyLib ? "添加你的第一段声音" : query != "" ? "没有找到匹配的音效" : filter == "最近播放" ? "还没有播放记录" : filter == "星标音效" ? "还没有星标音效" : "这里还没有音效";
         var title = Txt(txt, 18, Ink, true).Align(HorizontalAlignment.Center).M(0, 13, 0, 6);
-        var sub = Txt(emptyLib ? "拖入文件或文件夹，也可以直接录制声音" : filter == "星标音效" && query == "" ? "点击音效卡片上的星形图标即可收藏" : "试试其他关键词或查看全部音效", 13, Sub).Align(HorizontalAlignment.Center);
+        var sub = Txt(groupFilter != null && query == "" ? "在全部音效中把音效拖到这个分组，或直接导入文件" : emptyLib ? "拖入文件或文件夹，也可以直接录制声音" : filter == "星标音效" && query == "" ? "点击音效卡片上的星形图标即可收藏" : "试试其他关键词或查看全部音效", 13, Sub).Align(HorizontalAlignment.Center);
         var actions = emptyLib ? Row(Pill("选择文件夹", PickFolder, false, "\uE8B7"), Pill("开始录制", () => Go(Screen.Studio), true, "\uE720").M(10)) :
           Row(Pill("查看全部", OpenLibrary));
         return Col(symbol, title, sub, actions.M(0, 18)).Align(HorizontalAlignment.Center);

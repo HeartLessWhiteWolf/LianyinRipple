@@ -49,7 +49,7 @@ public partial class Shell : Window
         InitializeComponent();
         ApplyResources();
         last = lib.Clips.FirstOrDefault();
-        UpdateDevice();
+        Loaded += (_, _) => StartDeviceWatch();
         SystemButtons.Add(IBtn("\uE923", "浮动快捷栏", Hotbar, Sub, 15));
         SystemButtons.Add(IBtn("\uE718", "窗口置顶", () => { Topmost = !Topmost; Info(Topmost ? "已置顶" : "已取消置顶"); }, Sub, 14));
         SystemButtons.Add(IBtn("\uE921", "最小化", () => WindowState = WindowState.Minimized, Sub, 13));
@@ -143,6 +143,7 @@ public partial class Shell : Window
         };
         Closing += (_, e) =>
         {
+            if (dataBusy) { e.Cancel = true; Info("请等待数据操作完成"); return; }
             StopCutPreview();
             if (importing)
             {
@@ -162,6 +163,7 @@ public partial class Shell : Window
                 return;
             }
             closing = true;
+            StopDeviceWatch();
             audio.TransportChanged = null;
             pulse.Stop();
             saveTimer.Stop();
@@ -218,6 +220,7 @@ public partial class Shell : Window
     void SaveNow()
     {
         saveTimer.Stop();
+        if (dataBusy) { saveDeferred = true; return; }
         if (testing || closing)
             return;
         _ = storage.Queue(lib, e => Dispatcher.InvokeAsync(() => { if (!closing) Info("保存失败 · " + e.Message); }));
@@ -245,7 +248,7 @@ public partial class Shell : Window
             var content = GridOf(hasStatus ? [0, -1, 24] : [0, -1]);
             content.Add(Icon(code, 17, color).M(0, 0, 13));
             content.Add(Txt(label, 14, color, on), 1);
-            var btn = Btn(content, () => { if (page != p) Go(p); }, on ? Soft : "Transparent", label);
+            var btn = Btn(content, () => { if (page != p) Go(p); }, on ? "RailSelected" : "Transparent", label);
             if (hasStatus)
             {
                 // Reserve the slot even when inactive so fractional DPI rounding cannot clip the dot.
@@ -307,7 +310,8 @@ public partial class Shell : Window
         // Structural changes (e.g. theme, record or editing target) may still need a new view.
         double offset = !entering && p != Screen.Library && Surface.Children[0] is Grid prior
             ? prior.Children.OfType<ScrollViewer>().FirstOrDefault()?.VerticalOffset ?? 0 : 0;
-        syncLive = syncTone = syncShare = syncRules = syncLibrary = syncTrash = syncHotkeys = null;
+        pageSend = null;
+        syncLive = syncTone = syncShare = syncRules = syncLibrary = syncTrash = syncHotkeys = syncDevices = null;
         page = p;
         Navigate();
         ribbon?.Motion(false);
@@ -380,40 +384,37 @@ public partial class Shell : Window
         search.KeyDown += (_, e) => { if (e.Key == Key.Enter && Filtered().FirstOrDefault() is Clip c) { Play(c); e.Handled = true; } };
         g.Add(Header("音效库", find.M(0, 0, 12), Pill("导入音效", PickFiles, true, "\uE710")));
         var toolbar = g.Add(new Border(), 0, 1);
+        string[] shownGroups = [];
         void UpdateToolbar()
         {
             var bar = GridOf([-1, 0]);
             countLabel = Txt("", 12, Sub).M(6);
-            Button Tab(string name, string code)
-            {
-                bool selected = filter == name;
-                var color = selected ? Accent : Sub;
-                var tab = Btn(Row(Icon(code, 14, color).M(0, 0, 7), Txt(name, 13, color, true)), () => { filter = name; pageIndex = 0; Go(Screen.Library); }, selected ? Soft : "Transparent");
-                tab.Padding = new(11, 6, 11, 6);
-                tab.Height = 32;
-                return tab;
-            }
-            var tabs = Box(Row(Tab("全部音效", "\uE8F1"), Tab("星标音效", "\uE734"), Tab("最近播放", "\uE823")), "White", 12, 3, true);
-            var group = Txt(groupFilter ?? "全部分组", 13, groupFilter == null ? Sub : Accent, true);
-            group.MaxWidth = 84;
-            var category = Btn(Row(group, Icon("\uE70D", 11).M(7)), GroupMenu, "Transparent", groupFilter ?? "全部分组");
-            category.Padding = new(8, 6, 8, 6);
-            bar.Add(Row(tabs, category.M(8), countLabel).Align());
+            shownGroups = lib.GroupNames();
+            bar.Add(GroupTabs(shownGroups));
             pageLabel = Txt("", 12, Sub);
             paging = Row(IBtn("\uE76B", "上一页", () => { pageIndex--; Fill(); libraryScroll?.ScrollToTop(); }), pageLabel, IBtn("\uE76C", "下一页", () => { pageIndex++; Fill(); libraryScroll?.ScrollToTop(); }));
-            bar.Add(Row(paging, IBtn("\uECAA", "网格视图", () => { compact = lib.ListMode = false; Save(); Go(Screen.Library); }, !compact ? Accent : Sub), IBtn("\uE8FD", "列表视图", () => { compact = lib.ListMode = true; Save(); Go(Screen.Library); }, compact ? Accent : Sub), IBtn("\uE712", "更多操作", LibraryMenu)).Align(HorizontalAlignment.Right), 1);
+            bar.Add(Row(countLabel, paging, IBtn("\uECAA", "网格视图", () => { compact = lib.ListMode = false; Save(); Go(Screen.Library); }, !compact ? Accent : Sub), IBtn("\uE8FD", "列表视图", () => { compact = lib.ListMode = true; Save(); Go(Screen.Library); }, compact ? Accent : Sub), IBtn("\uE712", "更多操作", LibraryMenu)).Align(HorizontalAlignment.Right), 1);
             toolbar.Child = bar;
         }
         UpdateToolbar();
         Panel NewBoard() => compact ? new StackPanel() : new UniformGrid { Columns = 4, VerticalAlignment = VerticalAlignment.Top };
         board = NewBoard();
         var sc = libraryScroll = Scroll(board);
+        long nextScroll = 0;
+        sc.PreviewDragOver += (_, e) =>
+        {
+            if (draggingClip == null || Environment.TickCount64 < nextScroll) return;
+            double y = e.GetPosition(sc).Y;
+            if (y > 26 && y < sc.ActualHeight - 26) return;
+            sc.ScrollToVerticalOffset(sc.VerticalOffset + (y <= 26 ? -22 : 22));
+            nextScroll = Environment.TickCount64 + 50;
+        };
         g.Add(sc.M(-6, 0, -6), 0, 2);
         empty = g.Add(Box(new Grid(), "White", 16, 0, true), 0, 2);
         syncLibrary = () =>
         {
             bool layoutChanged = (board is StackPanel) != compact;
-            if (!layoutChanged && filter == shownFilter && groupFilter == shownGroup)
+            if (!layoutChanged && filter == shownFilter && groupFilter == shownGroup && shownGroups.SequenceEqual(lib.GroupNames()))
                 return;
             shownFilter = filter;
             shownGroup = groupFilter;
@@ -547,36 +548,7 @@ public partial class Shell : Window
             card.RenderTransform = move;
             card.MouseEnter += (_, _) => { UpdateIcon(c, true); card.BorderBrush = B("#BFBEFF"); if (lib.Motion) Animate(move, TranslateTransform.YProperty, move.Y, -2, 150); };
             card.MouseLeave += (_, _) => { UpdateIcon(c, false); card.BorderBrush = B(audio.Current == c ? Accent : Line); if (lib.Motion) Animate(move, TranslateTransform.YProperty, move.Y, 0, 200); };
-            Point? drag = null;
-            card.MouseLeftButtonDown += (_, e) => drag = e.GetPosition(card);
-            card.MouseMove += (_, e) =>
-            {
-                if (e.LeftButton != MouseButtonState.Pressed)
-                {
-                    drag = null;
-                    return;
-                }
-                if (drag is not Point start || (e.GetPosition(card) - start).Length < 8)
-                    return;
-                drag = null;
-                DragDrop.DoDragDrop(card, new DataObject("Ripple.Clip", c), DragDropEffects.Move);
-            };
-            card.AllowDrop = true;
-            card.DragOver += (_, e) => { if (e.Data.GetDataPresent("Ripple.Clip")) { e.Effects = DragDropEffects.Move; e.Handled = true; } };
-            card.Drop += (_, e) =>
-            {
-                if (e.Data.GetData("Ripple.Clip") is not Clip source || source == c || !lib.Clips.Contains(source))
-                    return;
-                e.Handled = true;
-                int index = lib.Clips.IndexOf(c);
-                lib.Clips.Remove(source);
-                lib.Clips.Insert(index, source);
-                RegisterKeys();
-                Save();
-                RefreshHotbar();
-                Fill();
-            };
-            card.MouseLeftButtonUp += (_, e) => { if (!e.Handled && capturing == null) { CardClick(c); e.Handled = true; } };
+            WireClipDrag(card, c);
             card.MouseRightButtonUp += (_, e) => { ClipMenu(c); e.Handled = true; };
             board.Add(card);
             if (lib.Motion && animateTiles && tiles.Count <= 12)
@@ -627,20 +599,7 @@ public partial class Shell : Window
         foreach (var pair in tiles)
             UpdateIcon(pair.Key, pair.Value.IsMouseOver);
     }
-    void GroupMenu()
-    {
-        void Select(string? group)
-        {
-            groupFilter = group;
-            pageIndex = 0;
-            Go(Screen.Library);
-        }
-        var options = new List<(string, Action)> { ("全部分组", () => Select(null)) };
-        foreach (var group in lib.Clips.Select(c => c.Group).Distinct().Order())
-            options.Add((group, () => Select(group)));
-        Menu(options.ToArray());
-    }
-    void ClipMenu(Clip c) => Menu((audio.Current == c ? (audio.Paused ? "继续播放" : "暂停") : "播放", () => { if (audio.Current == c) Toggle(); else Play(c); }), ("仅本地试听", () => LocalPlay(c)), (c.Pinned ? "取消固定" : "固定到快捷栏", () => { c.Pinned = !c.Pinned; Save(); RefreshHotbar(); }), ("设置热键", () => BeginCapture(c)), ("编辑音效", () => Properties(c)), ("剪辑与导出", () => { editing = c; Go(Screen.Studio); }), ("移到垃圾箱", () => MoveToTrash(c)));
+    void ClipMenu(Clip c) => Menu((audio.Current == c ? (audio.Paused ? "继续播放" : "暂停") : "播放", () => { if (audio.Current == c) Toggle(); else Play(c); }), ("仅本地试听", () => LocalPlay(c)), (c.Pinned ? "从快捷栏取消固定" : "固定并打开浮动快捷栏", () => TogglePin(c)), ("设置热键", () => BeginCapture(c)), ("编辑音效", () => Properties(c)), ("剪辑与导出", () => { editing = c; Go(Screen.Studio); }), ("移到垃圾箱", () => MoveToTrash(c)));
     void BuildPlayer()
     {
         trackName = Txt("", 14, Ink, true);
@@ -833,6 +792,17 @@ public partial class Shell : Window
             Info(audio.Muted ? "已停止所有任务 · 仍保持软件静音" : "已停止所有任务 · 麦克风恢复原声");
     }
     Window? mini;
+    void TogglePin(Clip clip)
+    {
+        bool wasOpen = mini != null;
+        clip.Pinned = !clip.Pinned;
+        if (clip.Pinned) lib.MiniSmall = false;
+        Save();
+        if (mini != null) mini.Close();
+        if (clip.Pinned || wasOpen) OpenHotbar(clip.Pinned ? clip : null);
+        Info(clip.Pinned ? "已固定到浮动快捷栏 · 右上角双窗口按钮可重新打开" : "已取消固定，空位由星标和最近播放补充");
+    }
+
     void RefreshHotbar()
     {
         if (mini != null)
@@ -855,72 +825,7 @@ public partial class Shell : Window
         if (value)
             Info("已开启鼠标穿透 · 点击主窗口右上角快捷栏按钮恢复");
     }
-    void Hotbar()
-    {
-        if (mini != null)
-        {
-            if (clickThrough)
-                MiniPassthrough(false);
-            mini.Activate();
-            return;
-        }
-        var clips = lib.Clips.OrderByDescending(c => c.Pinned ? 2 : c.Star ? 1 : 0).ThenByDescending(c => c.Pinned ? 0 : c.LastPlayed).Take(12).ToArray();
-        mini = new Window { Owner = this, AllowsTransparency = true, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, SizeToContent = SizeToContent.Height, Width = 376, ShowInTaskbar = false, Topmost = true, Background = B("#F6F7FC"), WindowStartupLocation = WindowStartupLocation.CenterOwner };
-        foreach (var k in Resources.Keys)
-            mini.Resources[k] = Resources[k];
-        var title = GridOf([-1, 0, 0]);
-        title.Add(Txt("Ripple   /   快捷栏", 14, Ink, true).M(9));
-        title.Add(Pill("全部停止", StopAll), 1);
-        title.Add(IBtn("\uE8BB", "收起", () => mini?.Close()), 2);
-        title.MouseLeftButtonDown += (_, _) =>
-        {
-            if (lib.MiniLock || mini == null)
-                return;
-            mini.DragMove();
-            var area = SystemParameters.WorkArea;
-            if (Math.Abs(mini.Left - area.Left) < 20)
-                mini.Left = area.Left;
-            if (Math.Abs(mini.Left + mini.ActualWidth - area.Right) < 20)
-                mini.Left = area.Right - mini.ActualWidth;
-            if (Math.Abs(mini.Top - area.Top) < 20)
-                mini.Top = area.Top;
-            lib.MiniX = mini.Left;
-            lib.MiniY = mini.Top;
-            Save();
-        };
-        var pads = new UniformGrid { Columns = 3 };
-        foreach (var c in clips)
-        {
-            string color = ClipColor(c);
-            var text = Txt(c.Name, 13, color, true);
-            text.MaxWidth = 88;
-            UIElement art = HasCover(c) ? new Border { Width = 30, Height = 30, CornerRadius = new(8), Background = new ImageBrush(CoverImage(c.Cover)!) { Stretch = Stretch.UniformToFill }, Margin = new(0, 0, 0, 5), HorizontalAlignment = HorizontalAlignment.Center }
-             : Icon(SymbolOf(c).Glyph, 18, color).M(0, 0, 0, 5);
-            pads.Add(Btn(Col(art, text.Align(HorizontalAlignment.Center)), () => Play(c), ClipBackdrop(c), c.Name + " " + c.Hotkey).M(3, 3, 3, 3));
-        }
-        var tools = Row(Pill("变声", () => EnableVoice(audio.Voice == 0)),
-            Pill("耳返", ToggleReturn).M(6),
-            IBtn(lib.MiniLock ? "\uE72E" : "\uE785", "锁定位置", () => { lib.MiniLock = !lib.MiniLock; Save(); RefreshHotbar(); }),
-            IBtn(lib.MiniSmall ? "\uE70D" : "\uE70E", "展开或折叠", () => { lib.MiniSmall = !lib.MiniSmall; Save(); RefreshHotbar(); }));
-        tools.Add(IBtn("\uE7C9", "鼠标穿透 · 主窗口快捷栏按钮恢复", () => MiniPassthrough(true)));
-        var body = Col(title.M(0, 0, 0, 6), tools);
-        mini.Opacity = Math.Clamp(lib.MiniAlpha, .35, 1);
-        if (!lib.MiniSmall)
-        {
-            body.Add(pads);
-            body.Add(Row(Txt("音效发送", 12, Sub), Volume(lib.Send, v => { lib.Send = (float)v; Save(); }, 170).M(12)));
-            body.Add(Adjust("透明度", 35, 100, (int)(mini.Opacity * 100), "%", v => { if (mini != null) mini.Opacity = lib.MiniAlpha = v * .01; Save(); }));
-        }
-        mini.Content = body.M(10, 10, 10, 10);
-        if (lib.MiniX is double x && lib.MiniY is double y)
-        {
-            mini.WindowStartupLocation = WindowStartupLocation.Manual;
-            mini.Left = Math.Clamp(x, SystemParameters.VirtualScreenLeft, SystemParameters.VirtualScreenLeft + SystemParameters.VirtualScreenWidth - 376);
-            mini.Top = Math.Clamp(y, SystemParameters.VirtualScreenTop, SystemParameters.VirtualScreenTop + SystemParameters.VirtualScreenHeight - 100);
-        }
-        mini.Closed += (_, _) => { clickThrough = false; mini = null; };
-        mini.Show();
-    }
+    void Hotbar() => OpenHotbar(null);
     void Tick()
     {
         if (closing)

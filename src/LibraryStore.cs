@@ -14,6 +14,7 @@ public sealed partial class Library
     internal Library Snapshot()
     {
         var copy = (Library)MemberwiseClone();
+        copy.Groups = new(Groups);
         copy.Actions=new(Actions);
         copy.AppLevels=new(AppLevels);
         copy.Favorites=new(Favorites);
@@ -57,6 +58,7 @@ public sealed partial class Library
             throw new InvalidDataException("音效列表不完整");
         data.Clips.RemoveAll(c => !Validate(c));
         data.Trash.RemoveAll(t => t == null || !Validate(t.Clip));
+        data.Groups = [.. data.GroupNames()];
         data.Actions??=new();
         data.AppLevels??=new();data.Favorites??=new();
         data.ValidateSpeech();
@@ -140,6 +142,7 @@ internal sealed class LibraryWriter
     {
         this.path = path;
     }
+    public Task WhenIdle() { lock (sync) return worker; }
     public Task Queue(Library source, Action<Exception> onError)
     {
         var snapshot = source.Snapshot();

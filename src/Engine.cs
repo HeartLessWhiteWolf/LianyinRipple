@@ -376,7 +376,7 @@ public sealed class Decoder : IDisposable
 }
 public sealed class Engine : IDisposable
 {
-    public Library Lib;
+    public volatile Library Lib;
     public volatile Clip? Current;
     public volatile bool Paused;
     public volatile int Selected;

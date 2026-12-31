@@ -1,4 +1,4 @@
-<Window x:Class="Ripple.Shell" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:Ripple" Title="涟音  ·  Ripple" Icon="/Brand/logo.png" Width="1152" Height="772" MinWidth="960" MinHeight="682" WindowStartupLocation="CenterScreen" WindowStyle="None" Background="{DynamicResource Canvas}" FontFamily="Segoe UI Variable Text,Microsoft YaHei UI" FontSize="14" Foreground="{DynamicResource Ink}" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display" AllowDrop="True">
+<Window x:Class="Ripple.Shell" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:Ripple" Title="涟音  ·  Ripple" Icon="/Brand/Ripple.ico" Width="1152" Height="772" MinWidth="960" MinHeight="682" WindowStartupLocation="CenterScreen" WindowStyle="None" Background="{DynamicResource Canvas}" FontFamily="Segoe UI Variable Text,Microsoft YaHei UI" FontSize="14" Foreground="{DynamicResource Ink}" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display" AllowDrop="True">
  <WindowChrome.WindowChrome><WindowChrome CaptionHeight="36" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0"/></WindowChrome.WindowChrome>
  <Window.Resources>
 
@@ -28,7 +28,7 @@
    </Setter.Value></Setter>
   </Style>
   <Style TargetType="TextBox">
-   <Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="Padding" Value="12,8"/><Setter Property="Background" Value="{DynamicResource Panel}"/><Setter Property="BorderBrush" Value="{DynamicResource Stroke}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CaretBrush" Value="{DynamicResource Brand}"/>
+   <Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="Padding" Value="12,8"/><Setter Property="Background" Value="{DynamicResource Form}"/><Setter Property="BorderBrush" Value="{DynamicResource Stroke}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CaretBrush" Value="{DynamicResource Brand}"/>
    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TextBox"><Border CornerRadius="10" Background="{TemplateBinding Background}" BorderThickness="{TemplateBinding BorderThickness}" BorderBrush="{TemplateBinding BorderBrush}"><ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}"/></Border><ControlTemplate.Triggers><Trigger Property="IsKeyboardFocused" Value="True"><Setter Property="BorderBrush" Value="{DynamicResource Brand}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
   </Style>
   <Style TargetType="Slider">
@@ -117,10 +117,10 @@
  <Grid x:Name="Root" Background="{DynamicResource Canvas}">
   <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="88"/></Grid.RowDefinitions>
   <Grid.ColumnDefinitions><ColumnDefinition Width="184"/><ColumnDefinition/></Grid.ColumnDefinitions>
-  <Border Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Stroke}" BorderThickness="0,0,1,0">
+  <Border Background="{DynamicResource NavigationSurface}" BorderBrush="{DynamicResource Stroke}" BorderThickness="0,0,1,0">
    <DockPanel Margin="14,0,14,18">
     <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="10,20,0,24">
-     <Image Source="/Brand/logo.png" Width="35" Height="35" Stretch="Uniform"/>
+     <Image Source="/Brand/logo.png" Width="36" Height="36" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" AutomationProperties.Name="涟音 Ripple"/>
      <TextBlock Text="Ripple" FontSize="24" FontWeight="Bold" Margin="10,0,0,0" VerticalAlignment="Center"/>
     </StackPanel>
     <StackPanel DockPanel.Dock="Bottom" Name="NavBottom"/>
@@ -133,12 +133,12 @@
    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,3,8,0" Name="SystemButtons" WindowChrome.IsHitTestVisibleInChrome="True"/>
    <Grid Name="Surface" Grid.Row="1" Margin="30,0,30,16" ClipToBounds="True"/>
   </Grid>
-  <Border Grid.Row="1" Grid.ColumnSpan="2" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Stroke}" BorderThickness="0,1,0,0">
+  <Border Grid.Row="1" Grid.ColumnSpan="2" Background="{DynamicResource PlayerSurface}" BorderBrush="{DynamicResource Stroke}" BorderThickness="0,1,0,0">
    <Grid Margin="23,0,24,0" Name="Player">
     <Grid.ColumnDefinitions><ColumnDefinition Width="195"/><ColumnDefinition Width="147"/><ColumnDefinition/><ColumnDefinition Width="60"/><ColumnDefinition Width="164"/><ColumnDefinition Width="115"/></Grid.ColumnDefinitions>
    </Grid>
   </Border>
-  <Border Grid.RowSpan="2" Grid.ColumnSpan="2" Name="Toast" Panel.ZIndex="10" Background="#242947" VerticalAlignment="Bottom" HorizontalAlignment="Center" CornerRadius="12" Margin="0,0,0,103" Padding="22,12" Visibility="Collapsed" IsHitTestVisible="False"><TextBlock Name="Notice" Foreground="White" FontSize="14" MaxWidth="710" TextWrapping="Wrap"/></Border>
-  <Grid Grid.RowSpan="2" Grid.ColumnSpan="2" Name="Overlay" Background="#66202848" Visibility="Collapsed" WindowChrome.IsHitTestVisibleInChrome="True"/>
+  <Border Grid.RowSpan="2" Grid.ColumnSpan="2" Name="Toast" Panel.ZIndex="10" Background="{DynamicResource NoticeSurface}" VerticalAlignment="Bottom" HorizontalAlignment="Center" CornerRadius="12" Margin="0,0,0,103" Padding="22,12" Visibility="Collapsed" IsHitTestVisible="False"><TextBlock Name="Notice" Foreground="White" FontSize="14" MaxWidth="710" TextWrapping="Wrap"/></Border>
+  <Grid Grid.RowSpan="2" Grid.ColumnSpan="2" Name="Overlay" Background="{DynamicResource Scrim}" Visibility="Collapsed" WindowChrome.IsHitTestVisibleInChrome="True"/>
  </Grid>
 </Window>

@@ -2,36 +2,6 @@ namespace Ripple;
 
 public partial class Shell
 {
-    void ClipKeyPanel()
-    {
-        FrameworkElement Field(string label, FrameworkElement control) => Col(Txt(label, 13, Sub), control.M(0, 6, 0, 0));
-        var actions = Pill("动作快捷键", ActionPanel);
-        if (lib.Clips.Count == 0)
-        {
-            ShowPanel("音效热键", Col(Txt("先导入音效，再为它设置播放热键。", 13, Sub),
-                Row(Pill("打开音效库", () => { Dismiss(); OpenLibrary(); }, true), actions.M(8)).M(0, 16)));
-            return;
-        }
-        var picker = new ComboBox { ItemsSource = lib.Clips, DisplayMemberPath = "Name", SelectedIndex = lib.Clips.Count - 1 };
-        var key = HotkeyBox(lib.Clips[^1].Hotkey);
-        key.Height = 36;
-        key.ToolTip = "点击后按下新组合键，退格清除";
-        picker.SelectionChanged += (_, _) => key.Text = (picker.SelectedItem as Clip)?.Hotkey ?? "";
-        void Apply()
-        {
-            if (picker.SelectedItem is not Clip clip || !lib.Clips.Contains(clip) || !TryChangeKey(clip, key.Text))
-                return;
-            Save();
-            Dismiss();
-            Info(key.Text == "" ? "已清除音效热键" : lib.ClipHotkeys ? "已保存音效热键" : "已保存，开启热键触发后生效");
-        }
-        var footer = GridOf([-1, 0]);
-        footer.Add(actions.Align());
-        footer.Add(Row(Pill("取消", Dismiss), Pill("保存", Apply, true).M(8)), 1);
-        ShowPanel("音效热键", Col(Field("选择音效", picker),
-            Field("点击下方输入框后按下热键，退格清除", key).M(0, 14), footer.M(0, 20)));
-    }
-
     Clip? capturing;
     Button KeyChip(Clip c)
     {

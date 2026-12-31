@@ -97,7 +97,7 @@ public partial class Shell
     {
         int count = ActiveRules().Count();
         bool empty = lib.Rules.Count == 0;
-        bool needsMic = micName == "未绑定麦克风";
+        var bind = Pill("绑定麦克风", () => Go(Screen.Settings)).M(8);
         var toggle = LiveSwitch(() => speech != null, SetListening);
         System.Windows.Automation.AutomationProperties.SetName(toggle, "语音触发");
         ToolTipService.SetShowOnDisabled(toggle, true);
@@ -109,6 +109,8 @@ public partial class Shell
         var hint = Txt("", 12, Sub);
         void Sync()
         {
+            bool needsMic = micName == "未绑定麦克风";
+            bind.Visibility = needsMic && count > 0 ? Visibility.Visible : Visibility.Collapsed;
             bool listening = speech != null;
             toggle.IsEnabled = listening || (count > 0 && !needsMic);
             toggle.Opacity = toggle.IsEnabled ? 1 : .45;
@@ -123,8 +125,7 @@ public partial class Shell
         Sync();
         var buttons = Row(empty ? Pill("新建口令", () => { Go(Screen.Speech); EditRule(); }, true, "\uE710")
             : Pill("管理口令", () => Go(Screen.Speech), true, "\uE713"));
-        if (needsMic && count > 0)
-            buttons.Add(Pill("绑定麦克风", () => Go(Screen.Settings)).M(8));
+        buttons.Add(bind);
         return Box(Col(header, title.M(0, 2, 0, 3), hint, buttons.M(0, 9)), "White", 16, 18, true);
     }
 
@@ -284,11 +285,11 @@ public partial class Shell
         var pageGrid = GridOf(null, [65, -1]);
         var header = pageGrid.Add(new Border());
         var deviceHost = new Border();
-        var last = (Listening: false, Ready: false, Test: false);
+        var last = (Listening: false, Ready: false, Test: false, Device: "");
         void SyncListener()
         {
             bool active = speech != null;
-            var current = (active, speech?.Ready == true, dryRun);
+            var current = (active, speech?.Ready == true, dryRun, micName);
             if (header.Child != null && last == current)
                 return;
             last = current;

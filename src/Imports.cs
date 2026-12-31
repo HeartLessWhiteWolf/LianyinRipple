@@ -88,6 +88,7 @@ public partial class Shell
             Info("正在导入，请稍候");
             return;
         }
+        var destination = merge == null && page == Screen.Library ? groupFilter : null;
         using var cancel = importCancel = new CancellationTokenSource();
         Info("正在复制到 Ripple · 按 Esc 取消");
         int errors = 0, duplicates = 0;
@@ -195,12 +196,15 @@ public partial class Shell
             foreach (var entry in recover)
                 if (lib.Trash.Contains(entry))
                     added.Add(Recover(entry));
+            if (destination != null)
+                foreach (var clip in added) clip.Group = destination;
             lib.Clips.InsertRange(merge == null ? 0 : lib.Clips.Count, added);
             committed = true;
             SaveNow();
             last = audio.Current ?? added.FirstOrDefault() ?? last;
             RegisterKeys();
-            OpenLibrary();
+            if (destination == null) OpenLibrary();
+            else SelectGroup(destination, clearSearch: true);
             Info($"已导入 {added.Count} 条音效" + (duplicates > 0 ? $" · 跳过 {duplicates} 个重复项" : "") + (errors > 0 ? $" · {errors} 个文件复制或解码失败" : ""));
         }
         catch (OperationCanceledException) { Info("已取消导入"); }

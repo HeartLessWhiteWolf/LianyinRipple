@@ -1,12 +1,10 @@
-using Microsoft.Win32;
-using System.Text.Json;
-
 namespace Ripple;
 
 public record ActionKey(string Key = "", string Scope = "", bool Hold = false);
 
 public sealed partial class Library
 {
+    public bool ActionHotkeys { get; set; } = true;
     public Dictionary<string, ActionKey> Actions { get; set; } = new();
 }
 
@@ -127,7 +125,6 @@ public partial class Shell
             }, true).M(8)).M(0, 12)), 570);
     }
 
-    bool suspended;
     [DllImport("user32")] static extern short GetAsyncKeyState(int key);
     readonly Dictionary<string, Action> held = new();
     Dictionary<string, Action> Commands() => new()
@@ -143,7 +140,7 @@ public partial class Shell
     };
     async void ActionPress(string name, ActionKey key, Action command)
     {
-        if (suspended || !InScope(key.Scope) || held.ContainsKey(name))
+        if (!lib.ActionHotkeys || !InScope(key.Scope) || held.ContainsKey(name))
             return;
         if (!key.Hold || name is not ("软件静音" or "切换变声"))
         {
@@ -161,68 +158,5 @@ public partial class Shell
             await Task.Delay(35);
         if (held.Remove(name) && !closing)
             release();
-    }
-    void ActionPanel()
-    {
-        var list = new StackPanel();
-        var inputs = new Dictionary<string, Func<ActionKey>>();
-        foreach (var name in Commands().Keys)
-        {
-            var k = lib.Actions.GetValueOrDefault(name) ?? new();
-            var key = HotkeyBox(k.Key);
-            var scope = new TextBox { Text = k.Scope, Width = 135, Height = 34 };
-            var hold = new CheckBox { IsChecked = k.Hold, IsEnabled = name is "软件静音" or "切换变声", VerticalAlignment = VerticalAlignment.Center };
-            list.Add(SelectRow(name, "", Row(key.Size(150, 34), scope.M(10), hold.M(16))));
-            inputs[name] = () => new(key.Text, scope.Text.Trim(), hold.IsEnabled && hold.IsChecked == true);
-        }
-        void Apply(Dictionary<string, ActionKey> data)
-        {
-            if (data.Any(k => !inputs.ContainsKey(k.Key) || k.Value?.Key == null || k.Value.Key != "" && VKey(k.Value.Key.Split('+')[^1]) == 0))
-            {
-                Info("无效的快捷键配置");
-                return;
-            }
-            var all = data.Values.Select(k => k.Key).Concat(lib.Clips.Select(c => c.Hotkey)).Append(lib.Panic).Append(lib.Ptt).Where(x => x != "").ToArray();
-            if (all.Distinct().Count() != all.Length)
-            {
-                Info("快捷键冲突，请检查音效、发言键和紧急停止");
-                return;
-            }
-            var old = lib.Actions;
-            lib.Actions = data;
-            RegisterKeys();
-            if (!suspended && data.Values.Count(v => v.Key != "") != bindings.Keys.Count(i => i >= 2 && i < 100))
-            {
-                lib.Actions = old;
-                RegisterKeys();
-                Info("注册失败，已恢复");
-                return;
-            }
-            Dismiss();
-            Save();
-        }
-        void Transfer(bool save)
-        {
-            try
-            {
-                FileDialog d = save ? new SaveFileDialog { FileName = "Ripple.keys.json" } : new OpenFileDialog();
-                d.Filter = "动作快捷键|*.json";
-                if (d.ShowDialog(this) != true)
-                    return;
-                if (save)
-                {
-                    if (d.FileName.StartsWith(Library.Root, StringComparison.OrdinalIgnoreCase))
-                        throw new IOException("请选择数据目录外的位置");
-                    File.WriteAllText(d.FileName, JsonSerializer.Serialize(lib.Actions));
-                }
-                else
-                    Apply(JsonSerializer.Deserialize<Dictionary<string, ActionKey>>(File.ReadAllText(d.FileName)) ?? throw new IOException("文件无效"));
-            }
-            catch (Exception ex) { Info(ex.Message); }
-        }
-        ShowPanel("动作快捷键", Col(Txt("按键组合　　　前台进程名（留空全局）　　　按住生效", 12, Sub), list,
-            Row(Pill("导入", () => Transfer(false)), Pill("导出", () => Transfer(true)).M(6),
-            Pill(suspended ? "启用动作" : "暂停动作", () => { suspended = !suspended; RegisterKeys(); Dismiss(); }).M(6),
-            Pill("保存", () => Apply(inputs.ToDictionary(p => p.Key, p => p.Value())), true).M(8))), 570);
     }
 }

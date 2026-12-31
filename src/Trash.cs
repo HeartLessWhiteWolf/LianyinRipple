@@ -83,8 +83,6 @@ public partial class Shell
         trashPage = 0;
         if (last == c)
             last = lib.Clips.FirstOrDefault();
-        if (groupFilter != null && !lib.Clips.Any(x => x.Group == groupFilter))
-            groupFilter = null;
         mini?.Close();
         RegisterKeys();
         Go(Screen.Library);

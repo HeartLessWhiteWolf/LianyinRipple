@@ -2,6 +2,87 @@ namespace Ripple;
 
 public partial class Shell
 {
+    async Task DevicePanelCases(Action<bool,string> check)
+    {
+        await RefreshDevices();
+        var previous = devices!;
+        var stored = lib.Output;
+        var originalMicName = micName;
+        var times = new List<double>();
+        for (int i = 0; i < 9; i++)
+        {
+            Go(Screen.Dashboard);
+            Root.UpdateLayout();
+            await Task.Delay(370);
+            var timer = Stopwatch.StartNew();
+            Go(Screen.Settings);
+            Root.UpdateLayout();
+            times.Add(timer.Elapsed.TotalMilliseconds);
+            await Task.Delay(370);
+        }
+        check(times.All(v => v < 250), $"settings creation + layout ms: {string.Join(", ",times.Select(v=>v.ToString("F1")))}");
+        var root = Surface.Children[0];
+        ComboBox Picker(string tag) => FindVisual<ComboBox>(Surface).Single(b => Equals(b.Tag, tag));
+        var input = Picker("InputDevices");
+        var output = Picker("OutputDevices");
+        var old = new Device("","default");
+        var speaker = new Device("speaker","speaker");
+        var mic = new Device("capture","input");
+        lib.Output = speaker.Id;
+        ApplyDevices(new([mic], [old,speaker], mic.Id));
+        check(!input.IsEnabled && Equals(input.SelectedItem, mic) && Equals(output.SelectedItem, speaker), "bound mic and stored output selected");
+        ApplyDevices(new([], [old], mic.Id));
+        check(input.SelectedItem == null && Equals(output.SelectedItem, old) && lib.Output == speaker.Id,
+            "disconnect preserves previous output preference");
+        ApplyDevices(new([mic], [old,speaker], mic.Id));
+        check(Equals(output.SelectedItem, speaker) && Surface.Children[0] == root && output == Picker("OutputDevices"),
+            "reconnect refreshes controls without remounting preferences");
+        output.SelectedItem = old;
+        check(lib.Output == "", "explicit user selection updates output");
+        lib.Output = stored;
+        ApplyDevices(previous);
+        micName = originalMicName;
+    }
+
+    async Task ThemeCases(Action<bool,string> check, Func<string,Task> snap)
+    {
+        Toast.Visibility = Visibility.Collapsed;
+        var saved = (lib.Appearance, lib.Palette, lib.Motion);
+        lib.Motion = false;
+        Go(Screen.Settings);
+        var colors = new Dictionary<string,HashSet<Color>>();
+        foreach (string mode in new[]{"浅色","深色"})
+        {
+            lib.Appearance = mode;
+            Restyle();
+            foreach (var scheme in Theme.Schemes)
+            {
+                Root.UpdateLayout();
+                var choice = FindVisual<Button>(Surface).Single(b =>
+                    System.Windows.Automation.AutomationProperties.GetName(b) == scheme.Name);
+                choice.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Root.UpdateLayout();
+                var palette = scheme.For(mode=="深色");
+                Color ColorOf(Brush brush) => ((SolidColorBrush)brush).Color;
+                check(Theme.Current==scheme && ColorOf(Root.Background)==Theme.C(palette.Canvas)
+                    && ColorOf(((Border)Player.Parent).Background)==Theme.C(palette.Player)
+                    && ColorOf(((Border)Root.Children[0]).Background)==Theme.C(palette.Rail)
+                    && FindVisual<Border>(Surface).Any(b=>b.Background==B("White") && ColorOf(b.Background)==Theme.C(palette.Panel)),
+                    $"theme changes canvas, sidebar, cards and player: {mode} {scheme.Name}");
+                foreach(string key in new[]{"Canvas","NavigationSurface","Panel","PlayerSurface","Form","Track","Stroke","Ink","Muted"})
+                {
+                    if (!colors.ContainsKey(key)) colors[key] = new();
+                    colors[key].Add(ColorOf((Brush)Resources[key]));
+                }
+                if (scheme.Name is "蜜桃橙" or "松石绿")
+                    await snap($"palette-{(mode=="浅色"?"light":"dark")}-{(scheme.Name=="蜜桃橙"?"peach":"teal")}");
+            }
+        }
+        check(colors.Values.All(set=>set.Count==12), "all twelve theme combinations have distinct surfaces and text");
+        (lib.Appearance, lib.Palette, lib.Motion) = saved;
+        Restyle();
+    }
+
     async Task PanelCases(string temp, Action<bool, string> check, Func<string, Task> snap)
     {
         void Click(Button b) => b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -139,29 +220,59 @@ public partial class Shell
             dsp.Apply(samples,samples.Length,advanced.Pack(),advanced.Extra());
             check(samples.All(x=>float.IsFinite(x)&&Math.Abs(x)<=1)&&Math.Abs(samples[^1]-.2f)>.01,"advanced DSP modifies signal, finite bounded output");
         }
-        ActionPanel();Root.UpdateLayout();
-        check(FindVisual<TextBox>(Overlay).Count()>=16,"action key settings include foreground scopes");
+        HotkeyPanel();Root.UpdateLayout();
+        TextBox KeyInput(object tag) => FindVisual<TextBox>(Overlay).Single(b=>Equals(b.Tag,tag));
+        check(Commands().Keys.All(n=>KeyInput(n).IsReadOnly && !KeyInput("scope:"+n).IsReadOnly)
+            && KeyInput("panic").Text==lib.Panic && KeyInput("ptt").Text==lib.Ptt,"unified action scopes, panic and PTT");
+        KeyInput("ptt").Text="T";
+        KeyInput("停止共享").Text="T";
+        Click(ActionButton(Overlay,"保存"));
+        check(dialog && lib.Ptt!="T","cross-section conflict leaves bindings unchanged");
         Dismiss();
         Go(Screen.Dashboard);
         Root.UpdateLayout();
         Button SpeechToggle() => FindVisual<Button>(Surface).Single(b=>System.Windows.Automation.AutomationProperties.GetName(b)=="语音触发");
         check(!SpeechToggle().IsEnabled && FindVisual<TextBlock>(Surface).Any(t=>t.Text=="还没有口令"),"dashboard explains empty rules and disables listening");
+        ShowRestoreWarnings(new LibraryBackup.Result(lib, false, 0));
+        check(!dialog, "available output does not prompt");
+        ShowRestoreWarnings(new LibraryBackup.Result(lib, true, 0));
+        Root.UpdateLayout();
+        check(dialog && FindVisual<TextBlock>(Overlay).Any(t=>t.Text.Contains("原监听设备不可用")),
+            "missing device presents explicit output reselection prompt");
+        Dismiss();
+        PreviewDiagnostic();
+        Root.UpdateLayout();
+        check(FindVisual<TextBox>(Overlay).Single().IsReadOnly && ActionButton(Overlay, "保存 JSON").IsVisible,
+            "read-only diagnostic preview before export");
+        Dismiss();
         var hotSwitch = FindVisual<Button>(Surface).Single(b=>System.Windows.Automation.AutomationProperties.GetName(b)=="音效热键");
-        var dummy = new Clip { File=Path.Combine(temp,"hotkey-fixture.wav") };
-        lib.Clips.Add(dummy);
-        int hotId=99+lib.Clips.Count;
+        var dummy = new Clip { Name="提示音", File=Path.Combine(temp,"hotkey-fixture.wav") };
+        var previousLast = last;
+        var other = new Clip { Name="后一条", File=Path.Combine(temp,"other-hotkey.wav") };
+        lib.Clips.Insert(0,dummy);
+        lib.Clips.Add(other);
+        last=dummy;
+        int hotId=100+lib.Clips.IndexOf(dummy);
         var setup=ActionButton(Surface,"设置热键");
         Click(setup);
         Root.UpdateLayout();
-        check(FindVisual<ComboBox>(Overlay).Single().SelectedItem==dummy,"dashboard shortcut opens clip hotkey editor");
-        FindVisual<TextBox>(Overlay).Single().Text="Ctrl+Shift+F23";
+        check(FindVisual<TextBox>(Overlay).First(b=>b.Tag is Clip c && c.Hotkey=="").Tag==dummy,"recent clip first among unassigned");
+        KeyInput(dummy).Text="Ctrl+Shift+F23";
+        KeyInput("停止音效").Text="Ctrl+F9";
+        KeyInput("scope:停止音效").Text="game.exe";
+        await snap("hotkey-overview");
+        KeyInput("停止音效").Text="";
+        KeyInput("scope:停止音效").Text="";
+        KeyInput("search").Text="F23";
+        Root.UpdateLayout();
+        check(KeyInput(dummy).Text=="Ctrl+Shift+F23" && FindVisual<TextBox>(Overlay).Count(b=>b.Tag is Clip)==1,"filter preserves edited bindings");
         Click(ActionButton(Overlay,"保存"));
         check(!dialog && dummy.Hotkey=="Ctrl+Shift+F23" && bindings.ContainsKey(hotId),"dashboard key editor saves and registers");
         dummy.Hotkey="";
         RegisterKeys();
         dummy.Hotkey="Ctrl+Shift+F23";
         RegisterKeys();
-        int activeKeys = lib.Clips.Count(c => c.Hotkey != "");
+        int activeKeys = bindings.Keys.Count(id=>id>=100);
         check(bindings.ContainsKey(hotId) && FindVisual<TextBlock>(Surface).Any(t=>t.Text.StartsWith($"{activeKeys} 个热键已生效")),
             "registration after dashboard creation refreshes count without navigation");
         dummy.Hotkey="";
@@ -171,7 +282,91 @@ public partial class Shell
         check(lib.ClipHotkeys && bindings.ContainsKey(hotId),"enable registered clip hotkey");
         Click(hotSwitch);
         check(!bindings.ContainsKey(hotId) && dummy.Hotkey=="Ctrl+Shift+F23","disable releases clip key without losing binding");
+        last=other;
+        Click(setup);
+        Root.UpdateLayout();
+        var orderedKeys=FindVisual<TextBox>(Overlay).Where(b=>b.Tag is Clip).ToArray();
+        check(orderedKeys.First().Tag==dummy && orderedKeys.First(b=>b.Text=="").Tag==other,
+            "disabled keys remain visible above most recent unassigned clip");
+        KeyInput(dummy).Text="";
+        Dismiss();
+        check(dummy.Hotkey=="Ctrl+Shift+F23","dismiss discards changes");
+        Go(Screen.Settings);
+        Root.UpdateLayout();
+        Click(ActionButton(Surface,"设置热键"));
+        Root.UpdateLayout();
+        check(KeyInput(dummy).Text==dummy.Hotkey && KeyInput("panic").Text==lib.Panic,"preferences uses the same editor");
+        Dismiss();
+        var toggled = new KeyDraft(lib) { ActionsOn = false };
+        toggled.Actions["软件静音"] = new("Ctrl+Shift+F22", "game.exe", true);
+        check(SaveKeys(toggled)==null && !lib.Snapshot().ActionHotkeys && !bindings.Keys.Any(id=>id>=2 && id<100),
+            "action switch persists without registering disabled bindings");
+        toggled.ActionsOn = true;
+        check(SaveKeys(toggled)==null && bindings.Keys.Any(id=>id>=2 && id<100),"reactivate scoped action");
+        lib.Actions.Remove("软件静音");
+        RegisterKeys();
+        lib.MiniSmall=true;
+        TogglePin(other);
+        mini?.UpdateLayout();
+        check(other.Pinned && mini!=null && !lib.MiniSmall && FindVisual<Button>(mini).First(b=>b.Tag is Clip).Tag==other,
+            "pin opens expanded floating hotbar");
+        Go(Screen.Mixer);
+        Root.UpdateLayout();
+        var barWindow = mini!;
+        var oldVolume = lib.Send;
+        barSend!.Value = .43;
+        check(Math.Abs(pageSend!.Value-.43)<.001 && Math.Abs(lib.Send-.43)<.001,"hotbar synchronizes mixer");
+        pageSend.Value=oldVolume;
+        check(Math.Abs(barSend.Value-oldVolume)<.001,"mixer synchronizes hotbar");
+        Button BarTool(string tip) => FindVisual<Button>(barWindow).Single(b=>Equals(b.ToolTip,tip));
+        Click(BarTool("折叠"));
+        barWindow.UpdateLayout();
+        check(lib.MiniSmall && !barSend.IsVisible && mini==barWindow,"compact mode keeps floating window");
+        barWindow.Left=SystemParameters.WorkArea.Left+5;
+        barWindow.Top=SystemParameters.WorkArea.Bottom-110;
+        Click(BarTool("展开"));
+        Click(BarTool("浮窗设置"));
+        barWindow.UpdateLayout();
+        await Task.Delay(100);
+        check(barWindow.Top+barWindow.ActualHeight<=SystemParameters.WorkArea.Bottom+1,"expand above work area bottom");
+        check(barSend.IsVisible && FindVisual<Slider>(barWindow).Count(s=>s.IsVisible)==2,"expand and access opacity");
+        TogglePin(other);
+        check(!other.Pinned && mini!=null,"unpin refreshes open bar");
+        mini?.Close();
+        lib.Clips.Remove(other);
         lib.Clips.Remove(dummy);
+        var barSamples = new[] { "出发提示", "夏日海风 · 剪辑", "Midnight Drive — Instrumental Mix", "星际穿梭", "倒计时", "背景氛围 · 雨夜", "胜利欢呼", "相机快门" }
+            .Select((n,i)=>new Clip { Name=n, Pinned=i<2, Hotkey=i<2?"F"+(i+1):"", Duration=3+i*12,
+                Symbol=new[]{"mic","music","music","plane","game","cloud","like","camera"}[i],
+                Cover=i==1 ? Path.GetFullPath("docs/assets/icon-1024.png") : "" }).ToList();
+        var themeBefore=lib.Palette;
+        var modeBefore=lib.Appearance;
+        lib.Clips.AddRange(barSamples);
+        lib.Palette="海湾蓝";
+        foreach(var mode in new[]{"深色","浅色"})
+        {
+            lib.Appearance=mode;
+            Restyle();
+            Hotbar();
+            await Task.Delay(150);
+            mini!.UpdateLayout();
+            var root=(FrameworkElement)mini.Content;
+            var shot=new RenderTargetBitmap((int)root.ActualWidth,(int)root.ActualHeight,96,96,PixelFormats.Pbgra32);
+            shot.Render(root);
+            var encoder=new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(shot));
+            using var output=File.Create(Path.Combine(Path.GetDirectoryName(temp)!,mode=="深色"?"hotbar-dark.png":"hotbar-light.png"));
+            encoder.Save(output);
+            mini.Close();
+        }
+        lib.Clips.RemoveAll(barSamples.Contains);
+        lib.Palette=themeBefore;
+        lib.Appearance=modeBefore;
+        Restyle();
+        last=previousLast;
+        Go(Screen.Dashboard);
+        Root.UpdateLayout();
+        hotSwitch=FindVisual<Button>(Surface).Single(b=>System.Windows.Automation.AutomationProperties.GetName(b)=="音效热键");
         Click(hotSwitch);
         Click(ActionButton(Surface,"新建口令"));
         Root.UpdateLayout();
@@ -184,6 +379,10 @@ public partial class Shell
         Root.UpdateLayout();
         Toast.Visibility = Visibility.Collapsed;
         await snap("dashboard-speech-dark");
+        HotkeyPanel();
+        Root.UpdateLayout();
+        await snap("hotkey-dark");
+        Dismiss();
         var voiceToggle=FindVisual<Button>(Surface).Single(b=>System.Windows.Automation.AutomationProperties.GetName(b)=="通话变声");
         check(Math.Abs(voiceToggle.TranslatePoint(new(),Surface).Y-SpeechToggle().TranslatePoint(new(),Surface).Y)<1,"dashboard switches align");
         check(SpeechToggle().IsEnabled==(micName!="未绑定麦克风") && ActionButton(Surface,"管理口令").IsVisible,"dashboard handles microphone availability and configured rules");
@@ -214,6 +413,56 @@ public partial class Shell
         Root.UpdateLayout();
         Click(ActionButton(Surface,"全部音效"));
         check(Surface.Children[0]==home && search==input && filter=="全部音效","library filters retain search and page");
+        var oldGroups = lib.Groups.ToList();
+        var oldClips = lib.Clips;
+        var firstClip = new Clip { File=Path.Combine(temp,"one.wav"), Group="我的音效", Name="提示音", Duration=2 };
+        var hiddenClip = new Clip { File=Path.Combine(temp,"two.wav"), Group="录音与创作", Name="录音片段", Duration=4 };
+        var thirdClip = new Clip { File=Path.Combine(temp,"three.wav"), Group="我的音效", Name="出发提示", Duration=3 };
+        lib.Clips=[firstClip,hiddenClip,thirdClip];
+        lib.Groups=[];
+        Go(Screen.Library);
+        Root.UpdateLayout();
+        Button Plus() => FindVisual<Button>(Surface).Single(b=>Equals(b.ToolTip,"新建分组"));
+        Click(Plus());
+        Root.UpdateLayout();
+        var newName = FindVisual<TextBox>(Overlay).Single();
+        newName.Text="我的音效";
+        Click(ActionButton(Overlay,"创建"));
+        check(dialog,"duplicate group rejected");
+        newName.Text="游戏";
+        Click(ActionButton(Overlay,"创建"));
+        Root.UpdateLayout();
+        var groupFile=Path.Combine(temp,"tabs.json");
+        lib.Snapshot().Save(groupFile);
+        check(groupFilter=="游戏" && !Filtered().Any() && Library.RecoverLocal(groupFile).Groups.Contains("游戏"),"empty group survives restart");
+        Click(ActionButton(Surface,"我的音效"));
+        Root.UpdateLayout();
+        check(Filtered().Count()==2 && PlaceClip(firstClip,thirdClip,true) && lib.Clips.SequenceEqual([thirdClip,hiddenClip,firstClip]),"drag after keeps hidden group slots");
+        check(PlaceClip(firstClip,thirdClip,false) && lib.Clips.SequenceEqual([firstClip,hiddenClip,thirdClip]),"drag before target");
+        MoveToGroup(thirdClip,"游戏");
+        Root.UpdateLayout();
+        check(Filtered().Single()==firstClip && thirdClip.Group=="游戏","move to group updates current filter");
+        Click(ActionButton(Surface,"最近播放"));
+        Root.UpdateLayout();
+        check(groupFilter==null && !PlaceClip(firstClip,hiddenClip,true),"recent tab preserves chronological order");
+        Click(ActionButton(Surface,"全部音效"));
+        Root.UpdateLayout();
+        Toast.Visibility=Visibility.Collapsed;
+        await snap("library-tabs");
+        lib.Groups.AddRange(Enumerable.Range(1,16).Select(i=>"分组 "+i));
+        SelectGroup("分组 16");
+        Root.UpdateLayout();
+        await Task.Delay(200);
+        Root.UpdateLayout();
+        var lastTab=ActionButton(Surface,"分组 16");
+        double rightEdge=lastTab.TranslatePoint(new(lastTab.ActualWidth,0),Surface).X;
+        check(rightEdge<=Plus().TranslatePoint(new(),Surface).X+1 && rightEdge>lastTab.ActualWidth && Plus().IsVisible,"selected overflow tab visible next to fixed plus");
+        await ImportAsync([Path.GetFullPath("tests/fixtures/album-cover.mp3")]);
+        check(groupFilter=="分组 16" && Filtered().Single().Group=="分组 16","import into selected group");
+        lib.Clips=oldClips;
+        lib.Groups=oldGroups;
+        OpenLibrary();
+        RegisterKeys();
         float originalVolume = lib.ReturnVolume;
         float originalSend = lib.Send, originalMonitor = lib.Monitor;
         Toast.Visibility = Visibility.Collapsed;
@@ -262,5 +511,8 @@ public partial class Shell
         check(FindVisual<Slider>(Overlay).Count()==8,"advanced voice settings");
         Dismiss();
         await ClipPreviewCases(temp, check, snap);
+        await ThemeCases(check, snap);
+        await DevicePanelCases(check);
+        await RestorePanelCases(temp, check);
     }
 }

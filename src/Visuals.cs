@@ -213,7 +213,7 @@ sealed class Wave : FrameworkElement
             return;
         double space = ActualWidth / n, h = ActualHeight;
         var off = B(Color);
-        var on = B(Detailed ? (Theme.Dark ? "#626882" : "#C4C9DE") : "#B0B9D5");
+        var on = B("WaveInactive");
         // Only draw bars in the viewport, including partially visible edges.
         int first = (int)(VisibleStart / space);
         int last = VisibleWidth > 0 ? Math.Min(n, (int)Math.Ceiling((VisibleStart + VisibleWidth) / space)) : n;

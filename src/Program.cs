@@ -5,6 +5,8 @@ public static class Program
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] internal static extern uint RegisterWindowMessage(string name);
     [DllImport("user32.dll")] static extern bool PostMessage(IntPtr window, uint msg, IntPtr w, IntPtr l);
     internal static readonly uint RestoreId = RegisterWindowMessage("Ripple.Restore.{741DB195-EB28-4FCD-AEC4-702471299341}");
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    static extern int SetCurrentProcessExplicitAppUserModelID(string id);
     [STAThread]
     public static int Main(string[] args)
     {
@@ -25,6 +27,7 @@ public static class Program
         Directory.CreateDirectory(Library.Root);
         try
         {
+            SetCurrentProcessExplicitAppUserModelID("HeartLessWhiteWolf.Ripple.Desktop");
             var app = new Application();
             var shell = new Shell(Library.Load());
             return app.Run(shell);
